@@ -14,7 +14,7 @@ const ECOL = ['#5fd4ff', '#ff5c7a', '#c9a2ff'];
 let S = null;
 const UI = {
   view: 'system', sysId: null, cams: {}, gcam: null, sel: null, fleet: null, panel: null, speed: 4, paused: true,
-  combatSpeed: 60, autoPause: true, lastSeq: 0, colSel: null, draft: null, designSel: null, logFilter: 'all',
+  combatSpeed: 20, autoPause: true, lastSeq: 0, colSel: null, draft: null, designSel: null, logFilter: 'all',
   picks: [], hover: null, objOpen: true, splitSel: {}, lastSave: 0, appendOrders: false, galaxyPickFor: null,
 };
 
@@ -55,8 +55,8 @@ const P = () => S.empires[PLAYER];
 function toast(msg, kind, onclick) {
   const t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.textContent = msg;
   if (onclick) t.onclick = () => { onclick(); t.remove(); }; else t.onclick = () => t.remove();
-  const box = $('#toasts'); box.prepend(t); while (box.children.length > 5) box.lastChild.remove();
-  setTimeout(() => t.remove(), 7000);
+  const box = $('#toasts'); box.prepend(t); while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => t.remove(), kind === 'bad' ? 9000 : 6000);
 }
 const EVK = { loss: 'bad', colony: 'good', ruins: 'relic', contact: 'bad', over: 'good', research: 'good', survey: '', explore: '' };
 function processEvents() {
@@ -369,8 +369,29 @@ cv.addEventListener('pointerup', ev => {
     return;
   }
   if (UI.orderMode) { openCtx(x, y, p, ev.shiftKey); return; }
+  const stack = stackAt(x, y);
+  if (stack.length > 1) { openPicker(x, y, stack); return; }
   if (p) select({ k: p.k, id: p.id }); else select(null);
 });
+function stackAt(x, y) {
+  const seen = new Set(); const out = [];
+  for (const p of UI.picks) { if (!p.r) continue; if (Math.hypot(p.x - x, p.y - y) > Math.max(p.r, 14)) continue; const key = p.k + p.id; if (seen.has(key)) continue; seen.add(key); out.push(p); }
+  return out.sort((a, b) => (a.k === 'body' ? -1 : 0) - (b.k === 'body' ? -1 : 0));
+}
+function pickLabel(p) {
+  if (p.k === 'body') { const b = S.bodies[p.id]; const c = Sim.colonyAt(S, b.id); return b.name + (c && c.emp === PLAYER ? ' · colony' : ' · ' + b.type); }
+  if (p.k === 'jp') return 'Jump point';
+  if (p.k === 'fleet') { const f = S.fleets[p.id]; if (!f) return '?'; return (f.emp === PLAYER ? f.name : (S.empires[f.emp].monster ? 'Sentinels' : S.empires[f.emp].name)) + ' · ' + f.ships.length + ' ship' + (f.ships.length > 1 ? 's' : ''); }
+  return p.k;
+}
+function openPicker(x, y, stack) {
+  const box = $('#ctx');
+  box.innerHTML = '<div class="h">Select</div>' + stack.map((p, i) => '<button data-pk="' + i + '" style="' + (p.k === 'fleet' ? 'color:' + ECOL[S.fleets[p.id].emp] : '') + '">' + esc(pickLabel(p)) + '</button>').join('');
+  box.hidden = false;
+  const bw = box.offsetWidth, bh = box.offsetHeight;
+  box.style.left = Math.min(x + 8, W - bw - 8) + 'px'; box.style.top = Math.min(y + 8, H - bh - 8) + 'px';
+  box.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { const p = stack[+b.dataset.pk]; hideCtx(); select({ k: p.k, id: p.id }); });
+}
 cv.addEventListener('contextmenu', ev => ev.preventDefault());
 cv.addEventListener('wheel', ev => { ev.preventDefault(); if (!S || UI.view !== 'system') return; zoomAt(ev.offsetX, ev.offsetY, Math.pow(1.0018, -ev.deltaY)); }, { passive: false });
 function zoomAt(x, y, k) {
@@ -439,7 +460,8 @@ function openCtx(x, y, p, shift) {
   const f = UI.fleet && S.fleets[UI.fleet];
   if (!f || f.emp !== PLAYER) { if (p) select({ k: p.k, id: p.id }); return; }
   const [wx, wy] = UI.view === 'system' ? worldAt(x, y) : [0, 0];
-  const opts = ordersFor(f, p, wx, wy);
+  let opts = ordersFor(f, p, wx, wy);
+  if (UI.view === 'system' && p) { const seen = new Set(opts.map(o => o.l)); for (const q of stackAt(x, y)) { if (q === p) continue; for (const o of ordersFor(f, q, wx, wy)) if (!seen.has(o.l)) { seen.add(o.l); opts.push(o); } } }
   if (!opts.length) { if (p) select({ k: p.k, id: p.id }); return; }
   const box = $('#ctx');
   box.innerHTML = '<div class="h">Orders for ' + esc(f.name) + '</div>' + opts.map((o, i) => '<button data-i="' + i + '">' + esc(o.l) + '</button>').join('') + '<label><input type="checkbox" id="ctxAppend"' + (shift || UI.appendOrders ? ' checked' : '') + '> Queue after current orders</label>';
@@ -496,7 +518,7 @@ function inspHTML() {
       const sh = S.ships[id]; const d = S.designs[sh.d]; const st = d.stats;
       const lost = Object.keys(sh.lost).filter(k => sh.lost[k] > 0).map(k => sh.lost[k] + '× ' + Sim.COMP[k].name).join(', ');
       return '<div class="ship"><div class="n">' + (f.ships.length > 1 && !stn ? '<input type="checkbox" data-split="' + id + '"' + (UI.splitSel[id] ? ' checked' : '') + '>' : '') + '<span>' + esc(sh.name) + '</span><span class="sp"></span><span class="dim" style="font-size:12px">' + esc(d.name) + '</span></div>' +
-        '<div class="bars">' + bar(sh.shield, st.shield, 's') + bar(sh.armor, st.armor, 'a') + bar(sh.structure, st.structure, 'h') + '</div>' +
+        '<div class="bars">' + (st.shield ? bar(sh.shield, st.shield, 's') : '<span></span>') + (st.armor ? bar(sh.armor, st.armor, 'a') : '<span></span>') + bar(sh.structure, st.structure, 'h') + '</div>' +
         '<div class="row dim" style="font-size:11.5px;margin-top:3px;gap:10px">' + (st.fuel ? '<span>Fuel ' + Math.round(sh.fuel / st.fuel * 100) + '%</span>' : '') + (st.ammo ? '<span>Missiles ' + sh.ammo + '/' + st.ammo + '</span>' : '') + (st.troops ? '<span>Troops ' + Math.round(sh.troops) + '</span>' : '') + (sh.kills ? '<span class="good">' + sh.kills + ' kill' + (sh.kills > 1 ? 's' : '') + '</span>' : '') + '</div>' +
         (lost ? '<div class="bad" style="font-size:11.5px">Damaged: ' + esc(lost) + '</div>' : '') + '</div>';
     }).join('');
@@ -507,10 +529,12 @@ function inspHTML() {
       (!stn ? '<span>Fuel (lowest)</span><span class="' + (fs.fuel < 0.25 ? 'bad' : '') + '">' + Math.round(fs.fuel * 100) + '%</span>' : '') + (fs.ammo != null ? '<span>Missiles</span><span>' + fs.ammo + '</span>' : '') + '</div>' +
       (!stn ? '<div class="isec"><div class="t">Stance</div><div class="seg" id="stance">' + [['engage', 'Engage'], ['standoff', 'Standoff'], ['hold', 'Hold'], ['evade', 'Evade']].map(([k, l]) => '<button data-st="' + k + '" class="' + (f.stance === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
         '<div class="dim" style="font-size:12px;margin-top:5px">' + { engage: 'Close to your shortest weapon range.', standoff: 'Keep at your longest range; back off if the enemy closes.', hold: 'Do not maneuver; fire when in range.', evade: 'Run from armed threats.' }[f.stance] + '</div>' +
-        '<label class="chk"><input type="checkbox" id="fauto"' + (f.auto ? ' checked' : '') + '> Engage detected enemies automatically when idle</label></div>' : '') +
+        (Sim.fleetArmed(S, f) ? '<label class="chk"><input type="checkbox" id="fauto"' + (f.auto ? ' checked' : '') + '> Engage detected enemies automatically when idle</label>' : '') + '</div>' : '') +
       (shipsWith(f, 'survey') ? '<label class="chk"><input type="checkbox" id="fauts"' + (f.autoSurvey ? ' checked' : '') + '> Explore automatically: survey systems and chart unexplored jump points, avoiding known hostiles</label>' : '') +
       '<div class="isec"><div class="t">Orders <span class="sp"></span>' + (f.orders.length ? '<button class="sm ghost" id="fclear">Clear</button>' : '') + '</div>' + ord + '</div>' +
+      quickOrders(f) +
       (!stn ? '<div class="isec"><div class="act">' +
+        '<button class="sm" id="fshow">Show on map</button>' +
         '<button class="sm pri" id="fgive">' + (UI.orderMode ? 'Tap a target on the map…' : 'Give order') + '</button>' +
         '<button class="sm" id="fgal">Send to system…</button>' +
         (shipsWith(f, 'survey') && !e.known[f.sys].surveyed ? '<button class="sm" id="fsurvey">Survey here</button>' : '') +
@@ -553,6 +577,32 @@ function inspHTML() {
   }
   return null;
 }
+function quickTargets(f) {
+  const e = P(); const out = {};
+  const bodiesHere = S.systems[f.sys].bodies.map(id => S.bodies[id]).filter(b => b.parent == null || Sim.colonyAt(S, b.id) || b.hab > 0);
+  const myCols = Object.values(S.colonies).filter(c => c.emp === PLAYER);
+  out.move = [...myCols.map(c => ({ v: 'b' + c.body, l: c.name + (c.sys !== f.sys ? ' (' + S.systems[c.sys].name + ')' : '') + ' · colony' })),
+    ...bodiesHere.filter(b => !myCols.some(c => c.body === b.id)).map(b => ({ v: 'b' + b.id, l: b.name }))];
+  if (shipsWith(f, 'colony')) {
+    const taken = new Set(Object.values(S.colonies).filter(c => c.emp !== PLAYER).map(c => c.body));
+    const cand = [];
+    for (const sid in e.known) { if (!e.known[sid].surveyed) continue; for (const bid of S.systems[sid].bodies) { const b = S.bodies[bid]; if (taken.has(b.id) || b.type === 'gas') continue; const cap = Sim.habCap(S, b, e); let mv = 0; for (const k of MIN) if (b.min[k]) mv += b.min[k][0] * b.min[k][1] * (k === 'exotics' ? 3 : 1); const own = myCols.find(c => c.body === b.id); if (own && (own.pop > 20 || cap <= 0)) continue; const score = cap * 3 + mv / 1500 + (own ? (cap > 0 ? 5 : -50) : 0); if (score > 2) cand.push({ b, cap, mv, own, score }); } }
+    cand.sort((a, b) => b.score - a.score);
+    out.colonize = cand.slice(0, 12).map(c => ({ v: 'b' + c.b.id, l: c.b.name + ' — ' + (c.cap > 0 ? fmtN(c.cap, 0) + 'M room' : 'outpost') + (c.mv > 3000 ? ', rich' : '') + (c.own ? ' (ours)' : '') + (c.b.sys !== f.sys ? ', ' + S.systems[c.b.sys].name : '') }));
+  }
+  if (Sim.fleetArmed(S, f)) {
+    out.attack = Object.values(S.fleets).filter(g => g.emp !== PLAYER && g.sys === f.sys && e.det[g.id]).map(g => ({ v: 'f' + g.id, l: (S.empires[g.emp].monster ? 'Sentinels' : S.empires[g.emp].name.split(' ')[0]) + ' · ' + g.ships.length + ' ship' + (g.ships.length > 1 ? 's' : '') + (Sim.fleetArmed(S, g) ? '' : ' (unarmed)') + ', ' + fmtDist(Math.hypot(g.x - f.x, g.y - f.y)) }));
+  }
+  if (Sim.fleetTroops(S, f) > 0) out.invade = Object.keys(e.knownCol).map(id => S.colonies[id]).filter(c => c && c.emp !== PLAYER).map(c => ({ v: 'b' + c.body, l: c.name + ' — garrison ~' + fmtN(Sim.garrison(S, c)) + ' vs our ' + fmtN(Sim.fleetTroops(S, f)) }));
+  return out;
+}
+function quickOrders(f) {
+  if (Sim.isStationFleet(S, f)) return '';
+  const t = quickTargets(f); UI._qt = t;
+  const row = (k, label, cls) => t[k] && t[k].length ? '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><select id="qs-' + k + '" style="flex:1;min-width:0">' + t[k].map(o => '<option value="' + o.v + '">' + esc(o.l) + '</option>').join('') + '</select><button class="sm ' + (cls || '') + '" data-qo="' + k + '">' + label + '</button></div>' : '';
+  const html = row('colonize', 'Colonize', 'pri') + row('attack', 'Attack', 'pri') + row('invade', 'Invade', 'pri') + row('move', 'Go');
+  return html ? '<div class="isec"><div class="t">Quick orders</div>' + html + '</div>' : '';
+}
 function bindInsp() {
   const box = $('#insp'); const f = UI.sel && UI.sel.k === 'fleet' && S.fleets[UI.sel.id];
   box.querySelectorAll('[data-iact]').forEach(b => b.onclick = () => { UI._iact[+b.dataset.iact].fn(false); renderInsp(true); });
@@ -566,6 +616,13 @@ function bindInsp() {
   const au = $('#fauto'); if (au) au.onchange = () => Sim.cmd.auto(S, f.id, au.checked);
   const aus = $('#fauts'); if (aus) aus.onchange = () => { Sim.cmd.autoSurvey(S, f.id, aus.checked); renderInsp(true); };
   const cl = $('#fclear'); if (cl) cl.onclick = () => { Sim.cmd.clearOrders(S, f.id); renderInsp(true); };
+  box.querySelectorAll('[data-qo]').forEach(b => b.onclick = () => {
+    const k = b.dataset.qo; const v = $('#qs-' + k).value; const id = +v.slice(1);
+    if (k === 'attack') Sim.cmd.orders(S, f.id, [{ type: 'attack', fleet: id }]);
+    else { const bd = S.bodies[id]; issue(f, bd.sys, { type: k === 'move' ? 'body' : k, body: id }); }
+    renderInsp(true);
+  });
+  const sh = $('#fshow'); if (sh) sh.onclick = () => { focusSys(f.sys); centerOn(f.x, f.y, 1 / 2e6); };
   const gv = $('#fgive'); if (gv) gv.onclick = () => { UI.orderMode = !UI.orderMode; if (UI.view !== 'system') setView('system'); renderInsp(true); if (UI.orderMode) toast('Tap a planet, jump point, ship or empty space to give ' + f.name + ' an order. On desktop you can also right-click.', ''); };
   const gl = $('#fgal'); if (gl) gl.onclick = () => { UI.galaxyPickFor = f.id; setView('galaxy'); };
   const sv = $('#fsurvey'); if (sv) sv.onclick = () => { Sim.cmd.orders(S, f.id, [{ type: 'survey' }]); renderInsp(true); };
@@ -649,10 +706,12 @@ PANELS.colonies = {
       cols.map(k => { const eff = Sim.colonyEff(k); return '<tr class="click' + (k.id === UI.colSel ? ' on' : '') + '" data-col="' + k.id + '"><td>' + esc(k.name) + (k.isHome ? ' <span class="pill">capital</span>' : '') + '</td><td class="dim">' + esc(S.systems[k.sys].name) + '</td><td class="r m">' + (k.pop > 0 ? fmtN(k.pop, 1) + ' / ' + fmtN(Sim.colonyCap(S, k), 1) + 'M' : 'outpost') + '</td><td class="r m ' + (eff < 0.95 ? 'warn' : '') + '">' + Math.round(eff * 100) + '%</td></tr>'; }).join('') + '</tbody></table></section>';
     if (c) {
       const b = S.bodies[c.body]; const o = Sim.colonyOutput(S, c); const req = Sim.colonyReq(c);
+      const qd = {}; for (const it of e.queue) if (it.col === c.id && it.kind === 'inst') qd[it.inst] = (qd[it.inst] || 0) + it.qty;
+      const room = Math.floor(c.pop * 0.5 - req - Object.keys(qd).reduce((s, k) => s + qd[k] * Sim.INST[k].workers, 0));
       html += '<section class="card"><div class="sechead"><h3>' + esc(c.name) + '</h3><span class="dim">' + esc(S.systems[c.sys].name) + '</span><span class="sp"></span><button class="sm ghost" data-goto="' + c.body + '">Show on map</button></div>' +
         '<div class="kv"><span>Population</span><span>' + (c.pop > 0 ? fmtN(c.pop, 2) + 'M of ' + fmtN(Sim.colonyCap(S, c), 1) + 'M' : 'none (outpost)') + '</span><span>Workers needed</span><span class="' + (req > c.pop * 0.5 ? 'warn' : '') + '">' + fmtN(req) + 'M of ' + fmtN(c.pop * 0.5, 1) + 'M available</span><span>Output</span><span>' + fmtN(o.ip) + ' ind · ' + fmtN(o.rp) + ' res' + (o.bp ? ' · ' + fmtN(o.bp) + ' ship/yr' : '') + '</span><span>Garrison</span><span>' + fmtN(Sim.garrison(S, c)) + '</span></div>' +
         '<div class="isec"><div class="t">Mining on this world</div>' + (MIN.filter(k => b.min[k] && b.min[k][0] > 1).map(k => '<div class="minrow"><span><span class="mdot" style="background:' + MCOL[k] + '"></span>' + MIN_NAMES[k] + '</span>' + bar(b.min[k][1], 1) + '<span class="m" style="text-align:right">+' + fmtN(o.mine[k] || 0) + '/yr</span></div>').join('') || '<div class="dim">No deposits.</div>') + '</div>' +
-        '<div class="isec"><div class="t">Installations</div><table><tbody>' + Sim.INST_ORDER.map(k => { const d = Sim.INST[k]; return '<tr><td><b>' + d.name + '</b><div class="dim" style="font-size:12px">' + d.desc + '</div><div style="font-size:11.5px">' + fmtN(d.ip) + ' industry · ' + costStr(d.cost) + '</div></td><td class="r m" style="font-size:15px">' + c.inst[k] + '</td><td class="r" style="white-space:nowrap"><button class="sm" data-q="' + k + '" data-n="1">+1</button> <button class="sm" data-q="' + k + '" data-n="5">+5</button></td></tr>'; }).join('') + '</tbody></table></div>';
+        '<div class="isec"><div class="t">Installations <span class="sp"></span><span class="' + (room < 0 ? 'warn' : 'dim') + '" style="font-size:12px">' + (room >= 0 ? 'Workers for ' + room + 'M more' : 'Short ' + (-room) + 'M workers once queued work finishes') + '</span></div><table><tbody>' + Sim.INST_ORDER.map(k => { const d = Sim.INST[k]; return '<tr><td><b>' + d.name + '</b><div class="dim" style="font-size:12px">' + d.desc + '</div><div style="font-size:11.5px">' + fmtN(d.ip) + ' industry · ' + costStr(d.cost) + '</div></td><td class="r m" style="font-size:15px">' + c.inst[k] + (qd[k] ? '<div class="me" style="font-size:11.5px">+' + qd[k] + ' queued</div>' : '') + '</td><td class="r" style="white-space:nowrap"><button class="sm" data-q="' + k + '" data-n="1">+1</button> <button class="sm" data-q="' + k + '" data-n="5">+5</button></td></tr>'; }).join('') + '</tbody></table></div>';
       const stations = S.empires[PLAYER].designs.map(id => S.designs[id]).filter(d => d.stats.station && !d.obsolete);
       const ships = S.empires[PLAYER].designs.map(id => S.designs[id]).filter(d => !d.stats.station && !d.obsolete);
       html += '<div class="isec"><div class="t">Orbital defenses (built with industry)</div><div class="row"><select id="stnSel">' + stations.map(d => '<option value="' + d.id + '">' + esc(d.name) + ' — ' + fmtN(d.stats.mass) + ' t, ' + fmtN(d.stats.bp) + ' industry</option>').join('') + '</select><button class="sm" id="stnQ">Queue station</button></div></div>';
@@ -663,16 +722,19 @@ PANELS.colonies = {
       } else html += '<div class="isec dim">No shipyard here. Build a slipway to construct ships at this colony.</div>';
       html += '</section>';
     }
+    html += '<section class="card"><label class="chk" style="margin:0"><input type="checkbox" id="autoB"' + (e.autoBuild !== false ? ' checked' : '') + '> When the queue is empty, keep growing: build factories, mines and labs where there are workers, automated mines on outposts, domes where colonies are full</label><label class="chk"><input type="checkbox" id="autoR"' + (e.autoResearch !== false ? ' checked' : '') + '> When research runs out, start the cheapest field</label></section>';
     html += '<section><div class="sechead"><h3>Construction queue</h3><span class="dim">' + fmtN(r.ip) + ' industry/yr, applied top to bottom</span></div><div class="qlist">' + (e.queue.length ? e.queue.map(it => {
       const k = S.colonies[it.col]; const def = it.kind === 'inst' ? { n: Sim.INST[it.inst].name, ip: Sim.INST[it.inst].ip } : { n: S.designs[it.design].name, ip: S.designs[it.design].stats.bp };
-      return '<div class="qi' + (it.stalled ? ' stall' : '') + '"><span>' + it.qty + '× ' + esc(def.n) + ' <span class="dim">at ' + esc(k ? k.name : '?') + (it.stalled ? ' — waiting on minerals' : '') + '</span></span><span class="row" style="gap:4px"><button class="sm ghost" data-cq-up="' + it.id + '" aria-label="Move up">↑</button><button class="sm ghost" data-cq-dn="' + it.id + '" aria-label="Move down">↓</button><button class="sm ghost" data-cq-x="' + it.id + '" aria-label="Remove">✕</button></span>' + bar(it.progress, def.ip) + '</div>';
+      return '<div class="qi' + (it.stalled ? ' stall' : '') + '"><span>' + it.qty + '× ' + esc(def.n) + ' <span class="dim">at ' + esc(k ? k.name : '?') + (it.auto ? ' · automatic' : '') + (it.stalled ? ' — waiting on minerals' : '') + '</span></span><span class="row" style="gap:4px"><button class="sm ghost" data-cq-up="' + it.id + '" aria-label="Move up">↑</button><button class="sm ghost" data-cq-dn="' + it.id + '" aria-label="Move down">↓</button><button class="sm ghost" data-cq-x="' + it.id + '" aria-label="Remove">✕</button></span>' + bar(it.progress, def.ip) + '</div>';
     }).join('') : '<div class="dim">Nothing queued. Your factories are idle.</div>') + '</div></section>';
     return html;
   },
   bind(body) {
     const c = S.colonies[UI.colSel];
+    body.querySelector('#autoB').onchange = ev => Sim.cmd.setAuto(S, PLAYER, 'autoBuild', ev.target.checked);
+    body.querySelector('#autoR').onchange = ev => Sim.cmd.setAuto(S, PLAYER, 'autoResearch', ev.target.checked);
     body.querySelectorAll('[data-col]').forEach(t => t.onclick = () => { UI.colSel = +t.dataset.col; renderPanel(true); });
-    body.querySelectorAll('[data-goto]').forEach(t => t.onclick = () => { const b = S.bodies[+t.dataset.goto]; focusSys(b.sys); const p = Sim.bodyPos(S, b); centerOn(p[0], p[1], 1 / 3e6); select({ k: 'body', id: b.id }); if (window.innerWidth < 760) openPanel(null); });
+    body.querySelectorAll('[data-goto]').forEach(t => t.onclick = () => { const b = S.bodies[+t.dataset.goto]; focusSys(b.sys); const p = Sim.bodyPos(S, b); centerOn(p[0], p[1], 1 / 3e6); select({ k: 'body', id: b.id }); openPanel(null); });
     body.querySelectorAll('[data-q]').forEach(t => t.onclick = () => { Sim.cmd.queueInst(S, PLAYER, c.id, t.dataset.q, +t.dataset.n); renderPanel(true); });
     const sq = body.querySelector('#stnQ'); if (sq) sq.onclick = () => { const v = +body.querySelector('#stnSel').value; if (v) { Sim.cmd.queueStation(S, PLAYER, c.id, v, 1); renderPanel(true); } };
     const shq = body.querySelector('#shipQ'); if (shq) shq.onclick = () => { const v = +body.querySelector('#shipSel').value; const n = Math.max(1, Math.min(20, +body.querySelector('#shipN').value || 1)); if (v) { const d = S.designs[v]; if (d.stats.mass > Sim.maxHull(P())) toast(d.name + ' exceeds our maximum hull size. Research Shipbuilding.', 'bad'); Sim.cmd.queueShip(S, PLAYER, c.id, v, n); renderPanel(true); } };
@@ -696,7 +758,7 @@ PANELS.fleets = {
       return '<tr class="click' + (UI.fleet === f.id ? ' on' : '') + '" data-fl="' + f.id + '"><td><b>' + esc(f.name) + '</b> ' + flags.join(' ') + '<div class="dim" style="font-size:12px">' + (f.orders.length ? esc(Sim.orderLabel(S, f.orders[0])) + (f.orders.length > 1 ? ' +' + (f.orders.length - 1) : '') : stn ? 'Orbital defense' : 'Idle') + '</div></td><td class="r m">' + f.ships.length + ' ship' + (f.ships.length > 1 ? 's' : '') + '</td><td class="r m">' + (stn ? '–' : fmtSpd(Sim.fleetSpeed(S, f))) + '</td></tr>';
     }).join('') + '</tbody></table></section>').join('') || '<p class="dim">No fleets.</p>';
   },
-  bind(body) { body.querySelectorAll('[data-fl]').forEach(t => t.onclick = () => { const f = S.fleets[+t.dataset.fl]; focusSys(f.sys); centerOn(f.x, f.y); select({ k: 'fleet', id: f.id }); if (window.innerWidth < 760) openPanel(null); else renderPanel(true); }); },
+  bind(body) { body.querySelectorAll('[data-fl]').forEach(t => t.onclick = () => { const f = S.fleets[+t.dataset.fl]; focusSys(f.sys); centerOn(f.x, f.y); select({ k: 'fleet', id: f.id }); openPanel(null); }); },
 };
 
 /* Research */
@@ -930,6 +992,15 @@ function showOver() {
 }
 $('#menuBtn').onclick = () => S ? showMenu() : showTitle();
 
+function zoomToBattle() {
+  let best = null, bd = Infinity;
+  for (const a of Object.values(S.fleets)) { if (a.emp !== PLAYER) continue; for (const b of Object.values(S.fleets)) { if (b.emp === PLAYER || b.sys !== a.sys || !P().det[b.id] || !Sim.fleetArmed(S, b)) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); const r = Math.max(Sim.fleetRanges(S, a).max, Sim.fleetRanges(S, b).max); if (d > r * 1.1 + 2e5) continue; if (d < bd) { bd = d; best = [a, b]; } } }
+  if (!best) return;
+  const [a, b] = best; focusSys(a.sys); const c = cam();
+  c.x = (a.x + b.x) / 2; c.y = (a.y + b.y) / 2; c.s = Math.min(1 / 2000, Math.min(W, H) * 0.55 / Math.max(bd, 2e4));
+  if (!UI.sel) select({ k: 'fleet', id: a.id });
+  toast('Battle in ' + S.systems[a.sys].name + '. Time slowed; zoomed to the fight.', 'bad');
+}
 /* ---------- loop ---------- */
 let last = performance.now(), uiTick = 0, saveTick = 0;
 function frame(ts) {
@@ -937,8 +1008,10 @@ function frame(ts) {
   if (S && !UI.paused && !S.over) {
     let sp = SPEEDS[UI.speed].v; const cs = Sim.combatState(S);
     if (cs.state === 2) sp = Math.min(sp, UI.combatSpeed);
-    try { Sim.advance(S, sp * rdt, { stopOnInterrupt: true, maxSteps: 2500 }); } catch (err) { console.error(err); setPaused(true); toast('Simulation error: ' + err.message, 'bad'); }
+    try { Sim.advance(S, sp * rdt, { stopOnInterrupt: true, maxSteps: 4000, budgetMs: 14, stopOnCombat: cs.state !== 2 }); } catch (err) { console.error(err); setPaused(true); toast('Simulation error: ' + err.message, 'bad'); }
     processEvents(); handleInterrupt();
+    if (cs.state === 2 && !UI.wasCombat) zoomToBattle();
+    UI.wasCombat = cs.state === 2;
   } else if (S && S.interrupt) { processEvents(); handleInterrupt(); }
   draw();
   uiTick += rdt; saveTick += rdt;

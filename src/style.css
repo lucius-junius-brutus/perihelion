@@ -83,7 +83,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#0f1a26}tr.on td{background
 #hud .sub{font-size:12px;color:var(--dim)}
 #zoom{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:4px;z-index:2}
 #zoom button{width:38px;height:38px;padding:0;font-size:18px;background:rgba(15,24,35,.85)}
-#banner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3;background:#3a1420;border:1px solid #8a2e45;color:#ffd5de;padding:6px 14px;border-radius:20px;font-size:13px;display:none;white-space:nowrap}
+#banner{position:absolute;top:64px;left:12px;z-index:3;background:#3a1420;border:1px solid #8a2e45;color:#ffd5de;padding:6px 14px;border-radius:20px;font-size:13px;display:none;white-space:nowrap}
 #banner.on{display:block;animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,92,122,.12)}}
 @media (prefers-reduced-motion:reduce){#banner.on{animation:none}}

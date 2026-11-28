@@ -116,11 +116,11 @@ function maxHull(e) { return 6000 + 3000 * e.tech.shipbuilding; }
 
 /* ---------- Installations ---------- */
 const INST = {
-  mine: { name: 'Mine', ip: 100, cost: { metals: 30, volatiles: 10 }, workers: 2, desc: 'Extracts every mineral on the body. Needs 2M workers.' },
+  mine: { name: 'Mine', ip: 100, cost: { metals: 30, volatiles: 10 }, workers: 1, desc: 'Extracts every mineral on the body. Needs 1M workers.' },
   automine: { name: 'Automated Mine', ip: 240, cost: { metals: 80, crystals: 30, volatiles: 20 }, workers: 0, desc: 'Extracts minerals with no workers; ideal for outposts.' },
-  factory: { name: 'Factory', ip: 120, cost: { metals: 40, crystals: 20, volatiles: 10 }, workers: 2, desc: '+20 industry per year. Needs 2M workers.' },
-  lab: { name: 'Research Lab', ip: 200, cost: { metals: 30, crystals: 60, exotics: 5 }, workers: 2, desc: '+25 research per year. Needs 2M workers.' },
-  shipyard: { name: 'Shipyard Slipway', ip: 500, cost: { metals: 300, volatiles: 50 }, workers: 5, desc: 'Each slipway builds one ship at a time. Needs 5M workers.' },
+  factory: { name: 'Factory', ip: 120, cost: { metals: 40, crystals: 20, volatiles: 10 }, workers: 1, desc: '+20 industry per year. Needs 1M workers.' },
+  lab: { name: 'Research Lab', ip: 200, cost: { metals: 30, crystals: 60, exotics: 5 }, workers: 1, desc: '+35 research per year. Needs 1M workers.' },
+  shipyard: { name: 'Shipyard Slipway', ip: 500, cost: { metals: 300, volatiles: 50 }, workers: 3, desc: 'Each slipway builds one ship at a time. Needs 3M workers.' },
   infra: { name: 'Infrastructure', ip: 30, cost: { metals: 20 }, workers: 0, desc: 'Habitat domes: +2M population capacity on any world.' },
 };
 const INST_ORDER = ['mine', 'automine', 'factory', 'lab', 'shipyard', 'infra'];
@@ -429,8 +429,8 @@ function newGame(opts) {
     for (const role of Object.keys(TEMPLATES)) des[role] = mkDesign(S, e, e.dn[role], role, templateComps(e, role));
     e.roleDesign = {}; for (const r in des) e.roleDesign[r] = des[r].id;
     const [bx, by] = bodyPos(S, body);
-    const sv1 = mkFleet(S, e, 'Survey Group 1', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false }); mkShip(S, e, des.surveyor, sv1);
-    const sv2 = mkFleet(S, e, 'Survey Group 2', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false }); mkShip(S, e, des.surveyor, sv2);
+    const sv1 = mkFleet(S, e, 'Survey Group 1', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false, autoSurvey: e === P }); mkShip(S, e, des.surveyor, sv1);
+    const sv2 = mkFleet(S, e, 'Survey Group 2', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false, autoSurvey: e === P }); mkShip(S, e, des.surveyor, sv2);
     const col = mkFleet(S, e, 'Colony Group', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false }); mkShip(S, e, des.colonizer, col);
     const hf = mkFleet(S, e, 'Home Fleet', sysObj.id, bx, by, { orbit: body.id });
     for (let i = 0; i < 4; i++) mkShip(S, e, des.frigate, hf);
@@ -470,12 +470,12 @@ function habCap(S, b, e) {
   return 1000 * h * Math.pow(b.radius / 6371, 2);
 }
 function colonyCap(S, c) { const e = S.empires[c.emp]; return habCap(S, S.bodies[c.body], e) + c.inst.infra * 2 * (1 + 0.1 * e.tech.biology); }
-function colonyReq(c) { return (c.inst.mine + c.inst.factory + c.inst.lab) * 2 + c.inst.shipyard * 5; }
+function colonyReq(c) { return c.inst.mine + c.inst.factory + c.inst.lab + c.inst.shipyard * 3; }
 function colonyEff(c) { const r = colonyReq(c); return r <= 0 ? 1 : Math.min(1, (c.pop * 0.5) / r); }
 function garrison(S, c) { const e = S.empires[c.emp]; return Math.max(0, (5 + c.pop * 0.05 + (c.isHome ? 60 : 0)) * tm(e.tech.ground) - c.gdmg); }
 function colonyOutput(S, c) {
   const e = S.empires[c.emp]; const b = S.bodies[c.body]; const eff = colonyEff(c); const pm = e.prodMul || 1;
-  const o = { ip: (c.inst.factory * 20 * eff * tm(e.tech.industry) + c.pop * 0.4) * pm, rp: c.inst.lab * 25 * eff * tm(e.tech.computing) * pm, bp: c.inst.shipyard ? 1200 * tm(e.tech.shipbuilding) * eff * pm : 0, mine: zeroMin(), eff };
+  const o = { ip: (c.inst.factory * 20 * eff * tm(e.tech.industry) + c.pop * 0.4) * pm, rp: c.inst.lab * 35 * eff * tm(e.tech.computing) * pm, bp: c.inst.shipyard ? 1200 * tm(e.tech.shipbuilding) * eff * pm : 0, mine: zeroMin(), eff };
   const mines = (c.inst.mine * eff + c.inst.automine) * 20 * tm(e.tech.mining) * pm;
   for (const k of MIN) if (b.min[k] && b.min[k][0] > 0) o.mine[k] = mines * b.min[k][1];
   return o;
@@ -495,6 +495,27 @@ function computeRates(S) {
 function canAfford(e, cost, n) { n = n || 1; for (const k in cost) if ((e.stock[k] || 0) < cost[k] * n) return false; return true; }
 function pay(e, cost, n) { n = n || 1; for (const k in cost) e.stock[k] -= cost[k] * n; }
 
+function autoBuild(S, e) {
+  const cols = Object.values(S.colonies).filter(c => c.emp === e.id);
+  for (const c of cols.sort((a, b) => b.pop - a.pop)) {
+    const queued = e.queue.filter(it => it.col === c.id && it.kind === 'inst' && INST[it.inst].workers).reduce((s, it) => s + it.qty * INST[it.inst].workers, 0);
+    const spare = c.pop * 0.5 - colonyReq(c) - queued;
+    const b = S.bodies[c.body]; const hasMin = MIN.some(k => b.min[k] && b.min[k][0] > 500);
+    let inst = null, qty = 1;
+    if (spare >= 5) {
+      const f = c.inst.factory, m = c.inst.mine, l = c.inst.lab;
+      inst = (hasMin && m < f * 0.6) ? 'mine' : l < f * 0.3 ? 'lab' : 'factory'; qty = Math.min(5, Math.floor(spare));
+    } else if (hasMin && !c.isHome && c.inst.automine < 15) inst = 'automine';
+    else if (c.pop > 0 && c.pop >= colonyCap(S, c) * 0.9 && habCap(S, b, e) < 50) { inst = 'infra'; qty = 5; }
+    if (inst && canAfford(e, INST[inst].cost)) { e.queue.push({ id: nid(S), kind: 'inst', inst, col: c.id, qty, progress: 0, auto: true }); return true; }
+  }
+  return false;
+}
+function cheapestResearch(e) {
+  let best = null, bc = Infinity;
+  for (const l of TECH_ORDER) { if (e.tech[l] >= TECH_MAX) continue; const c = techCost(l, e.tech[l]); if (c < bc) { bc = c; best = l; } }
+  return best;
+}
 function dailyEconomy(S, e) {
   const days = 1 / 365.25;
   // mining + population
@@ -522,6 +543,10 @@ function dailyEconomy(S, e) {
     else { const h = cols.find(c => c.isHome); if (h) h.pop += pool; }
   }
   // research
+  if (e.isPlayer && !e.research.length && e.autoResearch !== false) {
+    const l = cheapestResearch(e);
+    if (l) { e.research.push(l); ev(S, e.id, 'research', 'Research queue was empty, so scientists started ' + TECHS[l].name + ' ' + (e.tech[l] + 1) + '. Change it in Research.', {}); }
+  }
   let rp = e.rates.rp * days + e.rpBank; e.rpBank = 0;
   while (rp > 0 && e.research.length) {
     const line = e.research[0];
@@ -535,6 +560,7 @@ function dailyEconomy(S, e) {
   }
   if (rp > 0) e.rpBank = Math.min(rp, e.rates.rp * 2 + 500);
   // industry queue
+  if (e.isPlayer && e.autoBuild !== false && !e.queue.length) autoBuild(S, e);
   let ip = e.rates.ip * days; let stalled = false;
   for (const it of e.queue) {
     if (ip <= 0) break;
@@ -763,6 +789,7 @@ function stepFleets(S, dt) {
         const R = fleetRanges(S, f); const d = dist(f.x, f.y, tgt[0], tgt[1]);
         let want;
         if (!R.max) want = 0; else if (f.stance === 'standoff') want = R.max * 0.85; else want = Math.max(1000, R.min * 0.6);
+        if (tactical.moving && f.stance !== 'standoff') want *= 0.3; // run them down
         if (f.stance === 'hold') { /* stay */ }
         else if (f.stance === 'evade') { if (d < 3 * Math.max(fleetRanges(S, tactical).max, 1e5)) moveAway(S, f, tgt[0], tgt[1], sp, dt); }
         else if (d > want) moveToward(S, f, tgt[0], tgt[1], sp, dt, want);
@@ -782,7 +809,11 @@ function stepFleets(S, dt) {
     }
     // monsters return home
     if (e.monster && !o && f.home) { const b = S.bodies[f.home]; const p = bodyPos(S, b); if (dist(f.x, f.y, p[0], p[1]) > 1e5) { if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; continue; } }
-    if (!o) { if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; } continue; }
+    if (!o) {
+      if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; f.anchor = f.orbit; continue; }
+      if (f.anchor != null && f.auto && sp > 0 && !e.monster) { const b = S.bodies[f.anchor]; if (b && b.sys === f.sys) { const p = bodyPos(S, b); if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; } }
+      continue;
+    }
     if (o.type === 'survey') {
       const k = e.known[f.sys]; if (k && k.surveyed) { f.orders.shift(); continue; }
       if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; }
@@ -917,13 +948,17 @@ function dailySurvey(S) {
 /* ---------- Combat ---------- */
 function destroyShip(S, sh, killerEmp, quiet) {
   const f = S.fleets[sh.fleet]; const e = S.empires[sh.emp];
+  if (!quiet && f && (e.id === PLAYER || killerEmp === PLAYER)) {
+    S.battles = S.battles || {}; const b = S.battles[f.sys] || (S.battles[f.sys] = { lost: 0, killed: 0, t: S.time, start: S.time });
+    if (e.id === PLAYER) b.lost++; else b.killed++; b.t = S.time;
+  }
   if (f) { f.ships = f.ships.filter(id => id !== sh.id); if (!f.ships.length) delete S.fleets[f.id]; }
   delete S.ships[sh.id];
   if (!quiet) {
     e.stats.lost++; if (killerEmp != null) S.empires[killerEmp].stats.killed++;
     const sysName = f ? S.systems[f.sys].name : '';
-    ev(S, e.id, 'loss', sh.name + ' destroyed in ' + sysName + '.', { sys: f && f.sys, interrupt: e.isPlayer, x: f && f.x, y: f && f.y });
-    if (killerEmp != null) ev(S, killerEmp, 'kill', S.empires[e.id].name + ' ship ' + sh.name + ' destroyed in ' + sysName + '.', { sys: f && f.sys, x: f && f.x, y: f && f.y });
+    ev(S, e.id, 'loss', sh.name + ' destroyed in ' + sysName + '.', { sys: f && f.sys, x: f && f.x, y: f && f.y, minor: true });
+    if (killerEmp != null) ev(S, killerEmp, 'kill', S.empires[e.id].name + ' ship ' + sh.name + ' destroyed in ' + sysName + '.', { sys: f && f.sys, x: f && f.x, y: f && f.y, minor: true });
     if (f) S.fx.push({ k: 'boom', sys: f.sys, x: f.x, y: f.y, t: S.time, life: 60 });
   }
 }
@@ -1052,7 +1087,7 @@ function stepCombat(S, dt) {
 
 /* Is combat happening? 0 = none, 1 = only AI/monsters, 2 = player involved. Also returns a safe step for approach. */
 function combatState(S) {
-  let state = 0, safe = Infinity;
+  let state = 0, safe = Infinity, player = false;
   for (const mid in S.missiles) { const m = S.missiles[mid]; const tf = S.fleets[m.tf]; state = Math.max(state, (m.emp === PLAYER || (tf && tf.emp === PLAYER)) ? 2 : 1); }
   const bySys = {};
   for (const id in S.fleets) { const f = S.fleets[id]; if (f.ships.length) (bySys[f.sys] = bySys[f.sys] || []).push(f); }
@@ -1064,11 +1099,11 @@ function combatState(S) {
       const d = dist(a.f.x, a.f.y, b.f.x, b.f.y);
       const canA = a.armed && d <= a.r * 1.05 + 2e5 && detected(S, a.f.emp, b.f);
       const canB = b.armed && d <= b.r * 1.05 + 2e5 && detected(S, b.f.emp, a.f);
-      if (canA || canB) state = Math.max(state, (a.f.emp === PLAYER || b.f.emp === PLAYER) ? 2 : 1);
+      if (canA || canB) { const pl = a.f.emp === PLAYER ? a : b.f.emp === PLAYER ? b : null; const foe = pl === a ? b : a; state = Math.max(state, pl && foe.armed ? 2 : 1); if (pl) player = true; }
       else { const thr = Math.max(a.armed ? a.r : 0, b.armed ? b.r : 0) + 2e5; const cs = a.sp + b.sp; if (cs > 0) safe = Math.min(safe, Math.max(0, d - thr) / cs); }
     }
   }
-  return { state, safe: Math.max(5, safe) };
+  return { state, safe: Math.max(5, safe), player };
 }
 
 /* ---------- AI ---------- */
@@ -1238,7 +1273,9 @@ function aiThink(S, e) {
         main.stance = rnd(S) < 0.5 ? 'standoff' : 'engage';
         ev(S, e.id, 'ai', 'Armada launching offensive against ' + tc.c.name, {});
         if (Object.values(S.empires[PLAYER].contacts).some(k => k.emp === e.id) || Object.keys(S.empires[PLAYER].knownCol).some(id => S.colonies[id] && S.colonies[id].emp === e.id))
-          ev(S, PLAYER, 'contact', 'Intelligence: a ' + e.name + ' armada of ' + main.ships.length + ' ships is on the move. Its likely target is ' + tc.c.name + '.', { interrupt: true, sys: tc.c.sys });
+          { const mine = Object.values(S.fleets).filter(f => f.emp === PLAYER && f.sys === tc.c.sys).reduce((s, f) => s + fleetStrength(S, f), 0);
+            const ratio = mine > 0 ? myStr / mine : Infinity;
+            ev(S, PLAYER, 'contact', 'Intelligence: a ' + e.name + ' armada of ' + main.ships.length + ' ships is on the move, likely toward ' + tc.c.name + '. ' + (ratio === Infinity ? 'We have no warships there.' : ratio > 1.5 ? 'It is about ' + ratio.toFixed(1) + '× stronger than our forces there.' : 'Our forces there are roughly a match for it.'), { interrupt: true, sys: tc.c.sys }); }
       }
     }
   }
@@ -1262,8 +1299,28 @@ function aiThink(S, e) {
 function monsterThink(S, e) { /* sentinels are handled by auto-engage + leash */ }
 
 /* ---------- Main step ---------- */
+function intelReport(S) {
+  const P = S.empires[PLAYER], R = S.empires[RIVAL];
+  const knowsRival = Object.values(P.contacts).some(k => k.emp === RIVAL) || Object.keys(P.knownCol).some(id => S.colonies[id] && S.colonies[id].emp === RIVAL);
+  if (!knowsRival) return;
+  let theirs = 0, theirStr = 0, ours = 0, ourStr = 0;
+  for (const id in S.fleets) { const f = S.fleets[id]; if (isStationFleet(S, f) || !fleetArmed(S, f)) continue; const n = f.ships.filter(s => shipArmed(S, S.ships[s])).length; if (f.emp === RIVAL) { theirs += n; theirStr += fleetStrength(S, f); } if (f.emp === PLAYER) { ours += n; ourStr += fleetStrength(S, f); } }
+  const est = Math.max(1, Math.round(theirs * (0.8 + rnd(S) * 0.4)));
+  const ratio = ourStr > 0 ? theirStr / ourStr : Infinity;
+  ev(S, PLAYER, 'contact', 'Annual intelligence estimate: the ' + R.name + ' fields about ' + est + ' warships to our ' + ours + '. ' + (ratio > 1.5 ? 'They outgun us roughly ' + (ratio === Infinity ? 'completely' : ratio.toFixed(1) + ' to 1') + '. Expect an attack on our weakest colony.' : ratio > 0.8 ? 'The balance is close.' : 'We hold the advantage.'), {});
+}
+function battleReports(S) {
+  if (!S.battles) return;
+  for (const sys in S.battles) {
+    const b = S.battles[sys]; if (S.time - b.t < 3 * HOUR) continue;
+    const name = S.systems[sys].name;
+    ev(S, PLAYER, b.killed >= b.lost ? 'kill' : 'loss', 'Battle of ' + name + ' over: ' + b.killed + ' enemy ship' + (b.killed === 1 ? '' : 's') + ' destroyed, ' + b.lost + ' of ours lost.', { sys: +sys });
+    delete S.battles[sys];
+  }
+}
 function step(S, dt) {
   S.time += dt;
+  battleReports(S);
   stepFleets(S, dt);
   updateDetection(S);
   stepCombat(S, dt);
@@ -1275,20 +1332,23 @@ function step(S, dt) {
     dailySurvey(S);
     dailyRuins(S);
     for (const e of S.empires) if (e.ai && S.day % 3 === 0) aiThink(S, e);
+    if (S.day % 365 === 180 && S.time > 2.5 * YEAR) intelReport(S);
     playerAutomation(S, S.empires[PLAYER]);
     if (!S.over && !Object.values(S.colonies).some(c => c.emp === RIVAL)) { S.over = { win: true, msg: 'The ' + S.empires[RIVAL].name + ' has no worlds left. Victory.' }; ev(S, PLAYER, 'over', S.over.msg, { interrupt: true }); }
   }
 }
 function advance(S, secs, opts) {
-  opts = opts || {}; let rem = secs; let steps = 0;
+  opts = opts || {}; let rem = secs; let steps = 0; const t0 = Date.now();
   while (rem > 1e-6) {
     const cs = combatState(S);
-    let dt = cs.state === 2 ? 5 : cs.state === 1 ? 20 : Math.min(HOUR, cs.safe);
+    if (opts.stopOnCombat && cs.state === 2 && steps > 0) break;
+    let dt = cs.state >= 1 ? (cs.state === 2 || cs.player ? 5 : 20) : Math.min(HOUR, cs.safe);
     if (opts.maxDt) dt = Math.min(dt, opts.maxDt);
     dt = Math.min(dt, rem);
     step(S, dt); rem -= dt; steps++;
     if (opts.stopOnInterrupt && S.interrupt) break;
     if (opts.maxSteps && steps >= opts.maxSteps) break;
+    if (opts.budgetMs && (steps & 7) === 0 && Date.now() - t0 > opts.budgetMs) break;
   }
   return secs - rem;
 }
@@ -1313,6 +1373,7 @@ const cmd = {
   clearOrders(S, fleetId) { const f = S.fleets[fleetId]; if (f) f.orders = []; },
   stance(S, fleetId, st) { const f = S.fleets[fleetId]; if (f) f.stance = st; },
   auto(S, fleetId, v) { const f = S.fleets[fleetId]; if (f) f.auto = v; },
+  setAuto(S, empId, key, v) { S.empires[empId][key] = v; },
   autoSurvey(S, fleetId, v) { const f = S.fleets[fleetId]; if (f) { f.autoSurvey = v; if (v) f.orders = []; } },
   rename(S, fleetId, name) { const f = S.fleets[fleetId]; if (f) f.name = name; },
   split(S, fleetId, shipIds) {

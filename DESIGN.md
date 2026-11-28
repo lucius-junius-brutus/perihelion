@@ -47,3 +47,23 @@ Commanders with traits, diplomacy, terraforming, jump gates, salvage, more rival
 - Source lives in this project under perihelion/src/: sim.js (DOM-free engine, testable in Node), ui.js (canvas map + panels), style.css, index.html (template). build.py inlines them into one file.
 - Implemented: Sol + 15 real nearby stars (procedural planets), jump-point exploration, survey + auto-explore, 14 tech lines, 13 ship components and a live designer, stations, shipyards, global construction queue, migration, refuel/rearm/repair, sensors and fog of war, lasers/railguns/missiles/point defense, stances, invasions, precursor ruins with sentinels, rival AI (research, designs, expansion, offensives sized to garrison), save/export/import, phone layout.
 - Balance knobs: AI grace period (easy 9 / normal 6 / hard 3.5 years), rival production multiplier, Earth starting installations, mineral accessibility.
+
+## Playtest 1 (Nov 28, 2026): findings and fixes
+Played seed 2024 through the real UI from 2100 to the fall of Earth (2106), plus headless "competent defender" runs.
+
+Fixed in v0.2:
+- Clicking a stack (Earth + 5 fleets) only ever selected one fleet → click now opens a picker; right-click merges orders for everything in the stack.
+- Picking a fleet from a list left the panel covering the map → list picks close the panel.
+- Ordering meant hunting targets on the map → "Quick orders" in the fleet inspector: Colonize (best known worlds ranked), Attack (detected enemies), Invade (with garrison odds), Go (colonies and bodies). Plus Show on map.
+- Economy stalled by year 2–3 (workers ran out, industry idle, research queue empty) → manned installations need 1M workers (slipways 3M), labs give 35 RP; optional auto-build and auto-research keep things growing; survey groups start on auto-explore.
+- Battles resolved inside one animation frame at high speed → time now stops at the first combat step so the slowdown applies; camera zooms to the fight; default combat speed 20 s/s; per-ship loss toasts replaced by one "Battle of X" report.
+- Fleets chased scouts across the system and were absent when the armada came → auto-engaging fleets return to their post afterward (and rearm there).
+- Pursuit stalemate (scout always just out of range at 20 s steps, game crawled at 9 fps) → pursuers aim deeper at fleeing targets, 5 s steps when we're involved, 14 ms frame budget.
+- Surprise invasions → annual intelligence estimates from year 3; armada warnings compare strength with our local forces.
+- Attack list showed enemy scouts with our own fleet names → enemy entries labeled by empire.
+
+Still to look at:
+- Mars-style small colonies fall instantly; maybe a "colony under threat" prompt with a one-click station build.
+- Designer is dense for new players; consider role presets with sliders.
+- Toast volume during exploration.
+- Galaxy map could show rival strength and frontlines.
