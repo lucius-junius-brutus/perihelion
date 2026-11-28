@@ -1,0 +1,2540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Perihelion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a naval plotting room at night — calm, exact, data-dense but legible.
+IDEA: an orbital chart table: fine orbit lines, tick rings, ink labels on deep space.
+PICTURE: the live system map fills the screen; panels slide over it like chart overlays.
+COLOUR and TYPE: deep space ink, pale chart lines, Commonwealth cyan vs Hegemony crimson, precursor violet. Saira Semi Condensed + IBM Plex Sans, Plex Mono for figures.
+LAYOUT: top bar (date, time, stock), left rail, map stage, left drawer for management, right inspector; phone: bottom bar and sheets.
+*/
+:root{color-scheme:dark;
+--space:#05090f;--panel:#0a1119;--panel2:#0f1823;--panel3:#142130;--line:#1d2a3a;--line2:#2a3b50;
+--ink:#dde7f1;--dim:#8396ab;--faint:#56677b;--chart:#6d8fb0;
+--me:#5fd4ff;--foe:#ff5c7a;--relic:#c9a2ff;--good:#62e0a6;--warn:#f2c66d;--bad:#ff6b6b;
+--metals:#b9c4d0;--volatiles:#6fc8ff;--crystals:#b48cff;--exotics:#ff9ad5;
+--f-ui:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,sans-serif;--f-d:'Saira Semi Condensed','Arial Narrow',system-ui,sans-serif;--f-m:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+--rail:64px;--top:54px;--insp:340px;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--space);color:var(--ink);font:14px/1.45 var(--f-ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel3);border:1px solid var(--line2);border-radius:7px;padding:6px 11px;min-height:34px;transition:background .12s,border-color .12s}
+button:hover{background:#1a2a3d;border-color:#3a5068}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--me);outline-offset:1px}
+button.pri{background:#0e3a4d;border-color:#1f6f8f;color:#dff6ff}
+button.pri:hover{background:#13506a}
+button.danger{background:#3a1420;border-color:#7a2a3c}
+button.ghost{background:transparent;border-color:transparent;color:var(--dim)}
+button.ghost:hover{color:var(--ink);background:var(--panel3)}
+button.sm{min-height:28px;padding:3px 8px;font-size:12.5px;border-radius:6px}
+button:disabled{opacity:.4;cursor:default}
+input,select{background:#08101a;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;min-height:34px}
+input[type=checkbox]{min-height:auto;width:16px;height:16px;accent-color:var(--me)}
+.num,.m{font-family:var(--f-m);font-variant-numeric:tabular-nums;font-size:12.5px}
+h1,h2,h3{font-family:var(--f-d);font-weight:600;margin:0;letter-spacing:.01em}
+h2{font-size:22px}h3{font-size:16px;color:var(--ink)}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.me{color:var(--me)}.foe{color:var(--foe)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;font-size:13px}
+.kv>:nth-child(odd){color:var(--dim)}.kv>:nth-child(even){text-align:right;font-family:var(--f-m);font-size:12.5px}
+.bar{height:6px;background:#0a1520;border-radius:4px;overflow:hidden;position:relative}
+.bar>i{position:absolute;inset:0 auto 0 0;background:var(--me);border-radius:4px}
+.bar.s>i{background:#8fd8ff}.bar.a>i{background:#d7b16a}.bar.h>i{background:var(--good)}.bar.lo>i{background:var(--bad)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:20px;background:var(--panel3);border:1px solid var(--line2);font-size:12px;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-height:30px;padding:4px 10px;font-size:12.5px;color:var(--dim)}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button.on{background:#0e3a4d;color:#dff6ff}
+table{border-collapse:collapse;width:100%}
+th{font-weight:500;color:var(--dim);font-size:12px;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:5px 6px;border-bottom:1px solid #121c28;font-size:13px;vertical-align:middle}
+td.r,th.r{text-align:right}
+tr.click{cursor:pointer}tr.click:hover td{background:#0f1a26}tr.on td{background:#0f2433}
+
+/* layout */
+#app{position:fixed;inset:0;display:grid;grid-template-rows:var(--top) minmax(0,1fr);grid-template-columns:var(--rail) minmax(0,1fr)}
+#top{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 12px;background:linear-gradient(#0b131d,#080e16);border-bottom:1px solid var(--line);z-index:5}
+.brand{font-family:var(--f-d);font-weight:700;font-size:19px;letter-spacing:.06em;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand svg{width:22px;height:22px}
+#clock{display:flex;align-items:center;gap:10px}
+#date{font-family:var(--f-m);font-size:13px;min-width:132px;text-align:right}
+#speeds{display:flex;gap:2px;background:#08101a;border:1px solid var(--line2);border-radius:8px;padding:2px}
+#speeds button{min-height:28px;padding:2px 8px;border:0;background:transparent;font-size:12px;color:var(--dim);border-radius:6px;white-space:nowrap}
+#speeds button.on{background:#0e3a4d;color:#e6f8ff}
+#speeds button.pause{min-width:34px;font-size:13px}
+#speeds button.pause.on{background:#4a2a18;color:#ffe3c6}
+#res{display:flex;gap:12px;margin-left:auto;overflow:hidden}
+.res{display:flex;flex-direction:column;line-height:1.1;font-size:12px;white-space:nowrap}
+.res b{font-family:var(--f-m);font-weight:500;font-size:13px}
+.res span{color:var(--faint);font-size:11px}
+.res .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
+#rail{display:flex;flex-direction:column;gap:4px;padding:8px 6px;background:#070d15;border-right:1px solid var(--line);z-index:4}
+#rail button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:transparent;color:var(--dim);font-size:10.5px;padding:7px 2px;min-height:52px;border-radius:9px;position:relative}
+#rail button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+#rail button.on{background:#0d2231;color:var(--me)}
+#rail button:hover{color:var(--ink)}
+#rail .badge{position:absolute;top:4px;right:8px;background:var(--warn);color:#1a1000;font-size:10px;font-weight:700;border-radius:10px;min-width:15px;height:15px;line-height:15px;padding:0 3px}
+#stage{position:relative;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#hud{position:absolute;top:10px;left:12px;display:flex;gap:8px;align-items:center;z-index:2;pointer-events:none}
+#hud>*{pointer-events:auto}
+#hud .title{font-family:var(--f-d);font-size:20px;font-weight:600;text-shadow:0 1px 8px #000}
+#hud .sub{font-size:12px;color:var(--dim)}
+#zoom{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:4px;z-index:2}
+#zoom button{width:38px;height:38px;padding:0;font-size:18px;background:rgba(15,24,35,.85)}
+#banner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3;background:#3a1420;border:1px solid #8a2e45;color:#ffd5de;padding:6px 14px;border-radius:20px;font-size:13px;display:none;white-space:nowrap}
+#banner.on{display:block;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,92,122,.12)}}
+@media (prefers-reduced-motion:reduce){#banner.on{animation:none}}
+#toasts{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:6;width:min(360px,calc(100% - 24px));pointer-events:none}
+.toast{background:rgba(12,20,30,.96);border:1px solid var(--line2);border-left:3px solid var(--me);border-radius:8px;padding:8px 11px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.4);pointer-events:auto;cursor:pointer;animation:tin .25s ease-out}
+.toast.bad{border-left-color:var(--foe)}.toast.good{border-left-color:var(--good)}.toast.relic{border-left-color:var(--relic)}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+#ctx{position:absolute;z-index:8;background:#0c1520;border:1px solid var(--line2);border-radius:10px;padding:6px;min-width:210px;box-shadow:0 10px 40px rgba(0,0,0,.55)}
+#ctx .h{font-size:12px;color:var(--dim);padding:4px 8px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
+#ctx button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:7px 9px;min-height:34px}
+#ctx button:hover{background:#13253a}
+#ctx label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim);padding:6px 8px 2px}
+
+/* drawer + inspector */
+#panel{position:absolute;top:0;left:0;bottom:0;width:min(600px,calc(100% - var(--insp) - 20px));background:#090f17;border-right:1px solid var(--line2);z-index:4;display:flex;flex-direction:column;box-shadow:12px 0 40px rgba(0,0,0,.45)}
+#panel.wide{width:min(940px,calc(100% - 24px))}
+.phead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.pbody{overflow:auto;padding:14px;flex:1}
+.pbody>section+section{margin-top:18px}
+.sechead{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+#insp{position:absolute;top:0;right:0;bottom:0;width:var(--insp);background:#090f17;border-left:1px solid var(--line2);z-index:3;display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(0,0,0,.4)}
+#insp .pbody{padding:12px}
+.ihead{padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+.ihead .k{font-size:11.5px;color:var(--dim)}
+.ihead h2{font-size:21px;line-height:1.15;margin-top:2px}
+.ihead input{font-family:var(--f-d);font-size:19px;font-weight:600;width:100%;background:transparent;border-color:transparent;padding:2px 4px;margin-left:-4px}
+.ihead input:hover,.ihead input:focus{border-color:var(--line2);background:#08101a}
+.isec{margin-top:14px}
+.isec>.t{font-size:12px;color:var(--dim);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.ship{padding:7px 0;border-bottom:1px solid #121c28}
+.ship .n{display:flex;gap:6px;align-items:center;font-size:13px}
+.ship .bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px}
+.orders li{font-size:13px;padding:3px 0}
+.orders{margin:0;padding-left:18px}
+.act{display:flex;flex-wrap:wrap;gap:6px}
+.minrow{display:grid;grid-template-columns:90px minmax(0,1fr) 70px;gap:8px;align-items:center;font-size:12.5px;padding:2px 0}
+.mdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+
+/* objectives */
+#obj{position:absolute;left:12px;bottom:14px;z-index:2;width:min(300px,calc(100% - 80px));background:rgba(10,17,25,.92);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:12.5px}
+#obj .t{display:flex;align-items:center;gap:6px;font-family:var(--f-d);font-size:15px;margin-bottom:4px}
+#obj li{list-style:none;display:flex;gap:7px;padding:2px 0;color:var(--dim)}
+#obj li.done{color:var(--faint);text-decoration:line-through}
+#obj li .c{width:14px;height:14px;border:1px solid var(--line2);border-radius:4px;flex:none;margin-top:2px}
+#obj li.done .c{background:var(--good);border-color:var(--good)}
+#obj ul{margin:0;padding:0}
+
+/* research */
+.techs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.tech{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:6px}
+.tech.q{border-color:#1f6f8f}
+.pips{display:flex;gap:3px}.pips i{width:16px;height:6px;border-radius:2px;background:#1a2736}.pips i.on{background:var(--me)}
+.qlist{display:flex;flex-direction:column;gap:5px}
+.qi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.qi .bar{grid-column:1/-1}
+.qi.stall{border-color:#6b4f1c}
+
+/* designer */
+.dz{display:grid;grid-template-columns:240px minmax(0,1fr);gap:14px}
+.dlist{display:flex;flex-direction:column;gap:4px}
+.dlist button{text-align:left;display:flex;justify-content:space-between;gap:8px;background:var(--panel2)}
+.dlist button.on{border-color:#1f6f8f;background:#0d2231}
+.comp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;border-bottom:1px solid #121c28;align-items:center}
+.comp .d{font-size:12px;color:var(--dim);grid-column:1}
+.stepper{display:flex;align-items:center;gap:4px;grid-row:1/3;grid-column:2}
+.stepper button{width:32px;min-height:32px;padding:0}
+.stepper input{width:52px;text-align:center;padding:4px;min-height:32px;font-family:var(--f-m)}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.stat .l{font-size:11.5px;color:var(--dim)}.stat .v{font-family:var(--f-m);font-size:15px}
+
+/* modal */
+#modal{position:fixed;inset:0;z-index:20;background:rgba(2,5,9,.78);display:flex;align-items:center;justify-content:center;padding:16px}
+#modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:14px;width:min(620px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#modal .box.wide{width:min(780px,100%)}
+.title-hero{position:relative;height:190px;border-radius:10px;overflow:hidden;margin:-6px -6px 16px;background:#03060a}
+.title-hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.title-hero h1{position:absolute;left:22px;bottom:34px;font-size:52px;line-height:1;letter-spacing:.08em;font-weight:700}
+.title-hero p{position:absolute;left:24px;bottom:12px;margin:0;color:var(--dim);font-size:14px}
+.form{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 14px;align-items:center}
+.help h3{margin:14px 0 4px}.help p{margin:4px 0;color:#c4d2df}.help ul{margin:4px 0;padding-left:20px;color:#c4d2df}
+textarea{width:100%;min-height:140px;background:#08101a;border:1px solid var(--line2);border-radius:8px;padding:8px;font-family:var(--f-m);font-size:11px}
+
+@media (max-width:1100px){#res .res.x{display:none}}
+@media (max-width:860px){#speeds button.x{display:none}#res{display:none}}
+@media (max-width:760px){
+  :root{--top:50px}
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--top) minmax(0,1fr) calc(58px + var(--safe-b))}
+  #top{grid-column:1;padding:0 8px;gap:8px}
+  .brand span{display:none}
+  #date{min-width:0;font-size:12px}
+  #rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:3px 4px calc(3px + var(--safe-b));overflow-x:auto}
+  #rail button{min-height:50px;flex:1;min-width:48px}
+  #panel,#panel.wide{width:100%;border-right:0}
+  #insp{top:auto;left:0;width:100%;max-height:52%;border-left:0;border-top:1px solid var(--line2);border-radius:14px 14px 0 0}
+  #obj{display:none}
+  .dz{grid-template-columns:minmax(0,1fr)}
+  .form{grid-template-columns:minmax(0,1fr)}
+  #zoom{bottom:auto;top:56px}
+  .title-hero h1{font-size:38px}
+}
+
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px;cursor:pointer}.chk input{margin-top:2px;flex:none}
+#stage:has(#insp:not([hidden])) #toasts{right:calc(var(--insp) + 12px)}
+@media (max-width:760px){#stage:has(#insp:not([hidden])) #toasts{right:12px}}
+@media (max-width:760px){#toasts{z-index:2}}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#5fd4ff" stroke-width="1.5"><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-18 12 12)"/><circle cx="12" cy="12" r="3.2" fill="#ffd99a" stroke="none"/><circle cx="20.6" cy="9.3" r="1.6" fill="#5fd4ff" stroke="none"/></svg><span>PERIHELION</span></div>
+    <div id="clock"><div id="date">—</div><div id="speeds"></div></div>
+    <div id="res"></div>
+    <button id="menuBtn" class="sm">Menu</button>
+  </header>
+  <nav id="rail" aria-label="Views">
+    <button data-tab="system" title="System map"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="10"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/></svg>System</button>
+    <button data-tab="galaxy" title="Galaxy map (G)"><svg viewBox="0 0 24 24"><circle cx="5" cy="7" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="20" cy="16" r="1.6"/><path d="M7 7.5 16 5.5M6 8.6l5 7.8M13.8 17.5l4.6-1.1M18 7v7"/></svg>Galaxy</button>
+    <button data-tab="colonies" title="Colonies & production"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V10l4-3v13M9 20V5l6 4v11M15 20v-8l4 2v6"/></svg>Empire<span class="badge" hidden>!</span></button>
+    <button data-tab="fleets" title="Fleets"><svg viewBox="0 0 24 24"><path d="M12 3l5 14-5-3-5 3z"/><path d="M4 21l3-6M20 21l-3-6"/></svg>Fleets</button>
+    <button data-tab="research" title="Research"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 15h9"/></svg>Research<span class="badge" hidden>!</span></button>
+    <button data-tab="designs" title="Ship designs"><svg viewBox="0 0 24 24"><path d="M12 2l3 8v8l-3 3-3-3v-8z"/><path d="M9 12l-5 4v3l5-2M15 12l5 4v3l-5-2"/></svg>Designs</button>
+    <button data-tab="log" title="Event log"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Log</button>
+  </nav>
+  <main id="stage">
+    <canvas id="cv" aria-label="Star map"></canvas>
+    <div id="hud"><div><div class="title" id="hudTitle"></div><div class="sub" id="hudSub"></div></div></div>
+    <div id="banner"></div>
+    <div id="zoom"><button id="zin" title="Zoom in" aria-label="Zoom in">+</button><button id="zout" title="Zoom out" aria-label="Zoom out">−</button><button id="zfit" title="Whole system" aria-label="Fit system">◎</button><button id="zsel" title="Center on selected fleet (F)" aria-label="Center on fleet">⌖</button></div>
+    <div id="obj" hidden></div>
+    <div id="ctx" hidden></div>
+    <div id="toasts"></div>
+    <section id="panel" hidden><div class="phead"><h2></h2><span class="sp"></span><button class="ghost close" aria-label="Close panel">✕</button></div><div class="pbody"></div></section>
+    <aside id="insp" hidden></aside>
+  </main>
+</div>
+<div id="modal" hidden></div>
+<script>
+/* Perihelion — simulation engine (no DOM). */
+(function (root) {
+'use strict';
+
+const AU = 1.496e8, DAY = 86400, YEAR = 365.25 * DAY, HOUR = 3600;
+const MIN = ['metals', 'volatiles', 'crystals', 'exotics'];
+const MIN_NAMES = { metals: 'Metals', volatiles: 'Volatiles', crystals: 'Crystals', exotics: 'Exotics' };
+const PLAYER = 0, RIVAL = 1, SENTINEL = 2;
+
+/* ---------- RNG ---------- */
+function rnd(S) {
+  let t = (S.rng = (S.rng + 0x6D2B79F5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const rr = (S, a, b) => a + (b - a) * rnd(S);
+const ri = (S, a, b) => Math.floor(rr(S, a, b + 1));
+const pick = (S, arr) => arr[Math.floor(rnd(S) * arr.length)];
+const chance = (S, p) => rnd(S) < p;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+function shuffle(S, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(S) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const nid = S => S.nextId++;
+
+/* ---------- Technology ---------- */
+const TECHS = {
+  propulsion: { name: 'Propulsion', base: 400, desc: '+30% engine thrust per level and better fuel economy.' },
+  lasers: { name: 'Lasers', base: 400, desc: '+30% laser damage and range.' },
+  kinetics: { name: 'Kinetics', base: 400, desc: '+30% railgun damage, +20% range.' },
+  missiles: { name: 'Missiles', base: 400, desc: '+30% warhead and range, +25% speed, faster reload.' },
+  pointdef: { name: 'Point Defense', base: 400, desc: 'Point defense hits incoming missiles more often.' },
+  armor: { name: 'Armor', base: 400, desc: '+30% protection per armor plate.' },
+  shields: { name: 'Shields', base: 600, desc: 'Level 1 unlocks shield generators; then +30% strength and regeneration.' },
+  sensors: { name: 'Sensors', base: 400, desc: '+30% detection range and survey speed; better fire control vs fast targets.' },
+  mining: { name: 'Mining', base: 500, desc: '+30% mineral extraction.' },
+  industry: { name: 'Industry', base: 500, desc: '+30% factory output.' },
+  computing: { name: 'Computing', base: 500, desc: '+30% research output.' },
+  biology: { name: 'Biology', base: 400, desc: 'Faster growth, better habitability, more colonists per module.' },
+  shipbuilding: { name: 'Shipbuilding', base: 400, desc: '+30% shipyard speed and +3,000 t maximum hull size.' },
+  ground: { name: 'Ground Forces', base: 300, desc: '+30% troop and garrison strength.' },
+};
+const TECH_ORDER = Object.keys(TECHS);
+const TECH_MAX = 5;
+const techCost = (line, lvl) => Math.round(TECHS[line].base * Math.pow(2, lvl));
+const tm = (lvl, f) => Math.pow(f || 1.3, lvl);
+function blankTech(v) { const t = {}; TECH_ORDER.forEach(k => (t[k] = v || 0)); return t; }
+
+/* ---------- Components ---------- */
+const COMP = {
+  engine: { name: 'Engine', mass: 50, cost: { metals: 8, volatiles: 4, exotics: 3 }, desc: 'Thrust. Speed = 3000 × thrust ÷ mass.', stat: t => ({ thrust: 250 * tm(t.propulsion), fuelUse: 1 / tm(t.propulsion, 1.15) }) },
+  fuel: { name: 'Fuel Tank', mass: 20, cost: { metals: 3 }, desc: '50 fuel. Engines burn fuel while moving.', stat: () => ({ fuel: 50 }) },
+  armor: { name: 'Armor Plate', mass: 25, cost: { metals: 10 }, desc: 'Absorbs damage before it reaches the hull.', stat: t => ({ armor: 20 * tm(t.armor) }) },
+  shield: { name: 'Shield Generator', mass: 40, cost: { metals: 6, crystals: 6, exotics: 8 }, req: 'shields', desc: 'Absorbs damage first and regenerates.', stat: t => ({ shield: 15 * tm(t.shields), regen: 0.05 * tm(t.shields) }) },
+  laser: { name: 'Laser', mass: 60, cost: { metals: 10, crystals: 12 }, weapon: 'beam', desc: 'Long-range beam. Damage falls off with range.', stat: t => ({ dmg: 8 * tm(t.lasers), range: 60000 * tm(t.lasers), reload: 10, shots: 1, acc: 0.8 }) },
+  railgun: { name: 'Railgun', mass: 50, cost: { metals: 14, crystals: 4 }, weapon: 'kinetic', desc: 'Short-range volley of 3 slugs.', stat: t => ({ dmg: 4 * tm(t.kinetics), range: 30000 * tm(t.kinetics, 1.2), reload: 6, shots: 3, acc: 0.75 }) },
+  launcher: { name: 'Missile Launcher', mass: 40, cost: { metals: 10, crystals: 4 }, weapon: 'missile', desc: 'Fires guided missiles from the magazines. Very long range.', stat: t => ({ dmg: 10 * tm(t.missiles), speed: 12000 * tm(t.missiles, 1.25), range: 5e6 * tm(t.missiles), reload: 30 * Math.pow(0.9, t.missiles) }) },
+  magazine: { name: 'Magazine', mass: 20, cost: { metals: 4 }, desc: 'Holds 12 missiles. Rearm at your colonies.', stat: () => ({ ammo: 12 }) },
+  pd: { name: 'Point Defense', mass: 25, cost: { metals: 6, crystals: 6 }, desc: 'Shoots down incoming missiles.', stat: t => ({ pdRate: 0.2, pdChance: Math.min(0.85, 0.25 * tm(t.pointdef)) }) },
+  sensor: { name: 'Sensor Array', mass: 30, cost: { metals: 4, crystals: 10 }, desc: 'Detects ships. Range scales with target size.', stat: t => ({ sensor: 6 * tm(t.sensors) }) },
+  survey: { name: 'Survey Suite', mass: 100, cost: { metals: 10, crystals: 20 }, desc: 'Surveys systems: reveals minerals and jump points.', stat: t => ({ survey: tm(t.sensors) }) },
+  colony: { name: 'Colony Module', mass: 500, cost: { metals: 60, volatiles: 20 }, desc: 'Carries colonists to found or grow a colony.', stat: t => ({ colonists: 2 * (1 + 0.2 * t.biology) }) },
+  troops: { name: 'Troop Bay', mass: 200, cost: { metals: 30 }, desc: 'Carries ground troops for invasions.', stat: t => ({ troops: 10 * tm(t.ground) }) },
+};
+const COMP_ORDER = ['engine', 'fuel', 'armor', 'shield', 'laser', 'railgun', 'launcher', 'magazine', 'pd', 'sensor', 'survey', 'colony', 'troops'];
+const WEAPONS = ['laser', 'railgun', 'launcher'];
+const MISSILE_COST = { volatiles: 1, metals: 0.5, crystals: 0.3 };
+
+function addCost(acc, c, n) { for (const k in c) acc[k] = (acc[k] || 0) + c[k] * n; return acc; }
+function zeroMin() { return { metals: 0, volatiles: 0, crystals: 0, exotics: 0 }; }
+
+function designStats(comps, t) {
+  let compMass = 0; const cost = zeroMin(); const per = {};
+  for (const k of COMP_ORDER) {
+    const n = comps[k] || 0; if (!n) continue;
+    const c = COMP[k]; compMass += c.mass * n; addCost(cost, c.cost, n); per[k] = c.stat(t);
+  }
+  const n = k => comps[k] || 0;
+  const mass = Math.round(compMass * 1.15) + 20;
+  cost.metals += mass * 0.04; cost.volatiles += mass * 0.02;
+  for (const k of MIN) cost[k] = Math.round(cost[k]);
+  const thrust = n('engine') * (per.engine ? per.engine.thrust : 0);
+  const speed = thrust > 0 ? 3000 * thrust / mass : 0;
+  const fuelUse = n('engine') * (per.engine ? per.engine.fuelUse : 0); // per day at full burn
+  const fuel = n('fuel') * 50;
+  const s = {
+    mass, speed, thrust, fuel, fuelUse,
+    endurance: fuelUse > 0 ? fuel / fuelUse : Infinity, // days
+    armor: n('armor') * (per.armor ? per.armor.armor : 0),
+    shield: n('shield') * (per.shield ? per.shield.shield : 0),
+    regen: n('shield') * (per.shield ? per.shield.regen : 0),
+    ammo: n('magazine') * 12,
+    pd: n('pd'), pdChance: per.pd ? per.pd.pdChance : 0,
+    sensor: n('sensor') * (per.sensor ? per.sensor.sensor : 0),
+    survey: n('survey') * (per.survey ? per.survey.survey : 0),
+    colonists: n('colony') * (per.colony ? per.colony.colonists : 0),
+    troops: n('troops') * (per.troops ? per.troops.troops : 0),
+    structure: Math.round(mass / 10),
+    bp: Math.round(mass * 0.3),
+    cost, per,
+    fc: 4000 * tm(t.sensors, 1.25),
+    station: n('engine') === 0,
+  };
+  let dps = 0, maxR = 0, minR = Infinity;
+  for (const w of WEAPONS) {
+    if (!n(w)) continue; const p = per[w];
+    if (w === 'launcher') { if (s.ammo > 0) { dps += n(w) * p.dmg / p.reload * 0.6; maxR = Math.max(maxR, p.range); minR = Math.min(minR, p.range); } }
+    else { dps += n(w) * p.dmg * p.shots / p.reload * p.acc * (w === 'laser' ? 0.75 : 1); maxR = Math.max(maxR, p.range); minR = Math.min(minR, p.range); }
+  }
+  s.dps = dps; s.maxRange = maxR; s.minRange = minR === Infinity ? 0 : minR;
+  s.armed = dps > 0;
+  return s;
+}
+
+function maxHull(e) { return 6000 + 3000 * e.tech.shipbuilding; }
+
+/* ---------- Installations ---------- */
+const INST = {
+  mine: { name: 'Mine', ip: 100, cost: { metals: 30, volatiles: 10 }, workers: 2, desc: 'Extracts every mineral on the body. Needs 2M workers.' },
+  automine: { name: 'Automated Mine', ip: 240, cost: { metals: 80, crystals: 30, volatiles: 20 }, workers: 0, desc: 'Extracts minerals with no workers; ideal for outposts.' },
+  factory: { name: 'Factory', ip: 120, cost: { metals: 40, crystals: 20, volatiles: 10 }, workers: 2, desc: '+20 industry per year. Needs 2M workers.' },
+  lab: { name: 'Research Lab', ip: 200, cost: { metals: 30, crystals: 60, exotics: 5 }, workers: 2, desc: '+25 research per year. Needs 2M workers.' },
+  shipyard: { name: 'Shipyard Slipway', ip: 500, cost: { metals: 300, volatiles: 50 }, workers: 5, desc: 'Each slipway builds one ship at a time. Needs 5M workers.' },
+  infra: { name: 'Infrastructure', ip: 30, cost: { metals: 20 }, workers: 0, desc: 'Habitat domes: +2M population capacity on any world.' },
+};
+const INST_ORDER = ['mine', 'automine', 'factory', 'lab', 'shipyard', 'infra'];
+
+/* ---------- Stars & names ---------- */
+const STARS = [
+  ['Alpha Centauri', 'G2V', 1.1, '#fff1d6'], ["Barnard's Star", 'M4V', 0.14, '#ff9a5a'], ['Wolf 359', 'M6V', 0.11, '#ff7a4a'],
+  ['Lalande 21185', 'M2V', 0.39, '#ffae6a'], ['Sirius', 'A1V', 2.06, '#d4e2ff'], ['Luyten 726-8', 'M5V', 0.12, '#ff8a55'],
+  ['Ross 154', 'M3V', 0.17, '#ffa060'], ['Epsilon Eridani', 'K2V', 0.82, '#ffd59a'], ['Lacaille 9352', 'M0V', 0.48, '#ffb878'],
+  ['Ross 128', 'M4V', 0.17, '#ff9a5a'], ['Procyon', 'F5IV', 1.5, '#fff8ec'], ['61 Cygni', 'K5V', 0.7, '#ffc888'],
+  ['Epsilon Indi', 'K5V', 0.76, '#ffc888'], ['Tau Ceti', 'G8V', 0.78, '#ffe8c4'], ['Groombridge 34', 'M1V', 0.38, '#ffb070'],
+  ["Kapteyn's Star", 'M1V', 0.27, '#ffb070'], ['Gliese 1061', 'M5V', 0.12, '#ff8a55'], ['Wolf 1061', 'M3V', 0.29, '#ffa060'],
+  ['Gliese 876', 'M4V', 0.33, '#ff9a5a'], ['Altair', 'A7V', 1.86, '#e6edff'], ['Delta Pavonis', 'G8IV', 0.99, '#ffe8c4'],
+  ['82 Eridani', 'G6V', 0.85, '#ffeed2'], ['Eta Cassiopeiae', 'G0V', 0.97, '#fff1d6'], ['Gliese 570', 'K4V', 0.8, '#ffcf92'],
+];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+
+/* ---------- Bodies ---------- */
+function mkBody(S, sys, o) {
+  const b = Object.assign({ id: nid(S), sys: sys.id, parent: null, hab: 0, min: {}, surveyed: {}, ruins: false, gm: 0 }, o);
+  S.bodies[b.id] = b; sys.bodies.push(b.id); return b;
+}
+function planetPeriod(aKm, starMass) { const a = aKm / AU; return Math.sqrt(a * a * a / starMass) * YEAR; }
+function moonPeriod(rKm, gm) { return 2 * Math.PI * Math.sqrt(rKm * rKm * rKm / gm); }
+const GM = { earth: 398600, gas: 1.0e8, ice: 6e6, terrestrial: 3e5 };
+
+function genMinerals(S, type, rich) {
+  const m = {}; const R = rich || 1;
+  const add = (k, p, a0, a1, c0, c1) => { if (chance(S, p)) m[k] = [Math.round(rr(S, a0, a1) * R), +rr(S, c0, c1).toFixed(2)]; };
+  if (type === 'terrestrial') { add('metals', 0.85, 3000, 30000, 0.3, 0.9); add('crystals', 0.55, 1500, 15000, 0.2, 0.8); add('volatiles', 0.4, 2000, 15000, 0.2, 0.7); add('exotics', 0.3, 800, 8000, 0.2, 0.7); }
+  else if (type === 'asteroid') { add('metals', 0.85, 1000, 10000, 0.5, 1); add('crystals', 0.5, 600, 6000, 0.4, 0.9); add('exotics', 0.3, 400, 3000, 0.4, 1); }
+  else if (type === 'ice' || type === 'dwarf') { add('volatiles', 0.9, 5000, 40000, 0.4, 0.9); add('metals', 0.4, 1000, 8000, 0.2, 0.6); add('exotics', 0.15, 500, 4000, 0.2, 0.6); }
+  else if (type === 'gas') { add('volatiles', 1, 50000, 200000, 0.08, 0.25); add('exotics', 0.25, 3000, 15000, 0.1, 0.3); }
+  return m;
+}
+
+function genSol(S, sys) {
+  const P = (name, aAU, radius, type, hab, min, extra) => mkBody(S, sys, Object.assign({ name, type, orbit: aAU * AU, period: planetPeriod(aAU * AU, 1), phase: rr(S, 0, 6.283), radius, hab, min }, extra || {}));
+  const M = (parent, name, rKm, radius, type, min) => mkBody(S, sys, { name, type, parent: parent.id, orbit: rKm, period: moonPeriod(rKm, parent.gm), phase: rr(S, 0, 6.283), radius, hab: 0, min });
+  P('Mercury', 0.387, 2440, 'terrestrial', 0, { metals: [20000, 0.6], crystals: [6000, 0.5] });
+  P('Venus', 0.723, 6052, 'terrestrial', 0, { metals: [15000, 0.3], volatiles: [20000, 0.3] });
+  const earth = P('Earth', 1.0, 6371, 'terrestrial', 1, { metals: [80000, 1], volatiles: [30000, 0.4], crystals: [30000, 0.45], exotics: [5000, 0.2] }, { gm: GM.earth });
+  M(earth, 'Luna', 384400, 1737, 'terrestrial', { metals: [8000, 0.6], crystals: [3000, 0.5], volatiles: [1500, 0.3] });
+  P('Mars', 1.524, 3390, 'terrestrial', 0.25, { metals: [18000, 0.6], volatiles: [6000, 0.4], crystals: [4000, 0.5] });
+  P('Vesta', 2.36, 262, 'asteroid', 0, { metals: [5000, 0.9], crystals: [2000, 0.7] });
+  P('Ceres', 2.77, 473, 'dwarf', 0, { volatiles: [12000, 0.7], metals: [3000, 0.5], exotics: [1200, 0.6] });
+  P('Pallas', 2.77, 256, 'asteroid', 0, { metals: [4000, 0.8], exotics: [900, 0.7] });
+  P('Hygiea', 3.14, 217, 'asteroid', 0, { metals: [3500, 0.8], crystals: [1500, 0.8] });
+  const jup = P('Jupiter', 5.2, 69911, 'gas', 0, { volatiles: [200000, 0.25], exotics: [8000, 0.15] }, { gm: 1.267e8 });
+  M(jup, 'Io', 421700, 1821, 'terrestrial', { metals: [9000, 0.5], crystals: [5000, 0.6] });
+  M(jup, 'Europa', 671000, 1561, 'ice', { volatiles: [30000, 0.7] });
+  M(jup, 'Ganymede', 1070400, 2634, 'ice', { volatiles: [25000, 0.6], metals: [6000, 0.4], exotics: [1500, 0.4] });
+  M(jup, 'Callisto', 1882700, 2410, 'ice', { volatiles: [20000, 0.6], metals: [5000, 0.4] });
+  const sat = P('Saturn', 9.58, 58232, 'gas', 0, { volatiles: [180000, 0.25] }, { gm: 3.793e7 });
+  M(sat, 'Enceladus', 238000, 252, 'ice', { volatiles: [9000, 0.9] });
+  M(sat, 'Titan', 1221870, 2575, 'ice', { volatiles: [40000, 0.7], crystals: [3000, 0.4] });
+  const ura = P('Uranus', 19.2, 25362, 'gas', 0, { volatiles: [120000, 0.2] }, { gm: 5.794e6 });
+  M(ura, 'Titania', 436000, 789, 'ice', { volatiles: [10000, 0.6], metals: [2000, 0.4] });
+  const nep = P('Neptune', 30.05, 24622, 'gas', 0, { volatiles: [120000, 0.2] }, { gm: 6.837e6 });
+  M(nep, 'Triton', 354800, 1353, 'ice', { volatiles: [15000, 0.6], exotics: [2500, 0.5] });
+  P('Pluto', 39.5, 1188, 'dwarf', 0, { volatiles: [10000, 0.6], exotics: [1500, 0.4] });
+  return earth;
+}
+
+function genSystem(S, sys, opt) {
+  const M = sys.mass; const hz = Math.max(0.05, M * M); // rough habitable zone, AU
+  const np = ri(S, 2, 7);
+  let a = rr(S, 0.15, 0.4) * Math.max(0.4, M);
+  let letter = 0, home = null;
+  const homeIdx = opt.home ? Math.min(np - 1, ri(S, 1, 2)) : -1;
+  for (let i = 0; i < np; i++) {
+    const name = sys.name + ' ' + 'bcdefghij'[letter++];
+    let type, radius, hab = 0;
+    if (i === homeIdx) { type = 'terrestrial'; radius = rr(S, 5800, 7000); hab = 0.95; a = hz; }
+    else if (a < hz * 0.6) { type = 'terrestrial'; radius = rr(S, 1500, 6500); }
+    else if (a < hz * 1.6) { type = 'terrestrial'; radius = rr(S, 2500, 8000); if (chance(S, opt.garden ? 1 : 0.35)) hab = +rr(S, 0.2, opt.garden ? 0.8 : 0.7).toFixed(2); }
+    else if (a < hz * 3) { type = chance(S, 0.5) ? 'terrestrial' : 'asteroid'; radius = type === 'asteroid' ? rr(S, 150, 600) : rr(S, 1500, 5000); }
+    else { type = chance(S, 0.6) ? 'gas' : 'ice'; radius = type === 'gas' ? rr(S, 20000, 75000) : rr(S, 800, 3000); }
+    const rich = opt.rich ? rr(S, 1.5, 2.5) : rr(S, 0.7, 1.4);
+    const min = i === homeIdx ? { metals: [80000, 1], volatiles: [30000, 0.4], crystals: [30000, 0.45], exotics: [5000, 0.2] } : genMinerals(S, type, rich);
+    const b = mkBody(S, sys, { name, type, orbit: a * AU, period: planetPeriod(a * AU, M), phase: rr(S, 0, 6.283), radius: Math.round(radius), hab, min, gm: type === 'gas' ? GM.gas * (radius / 60000) ** 3 : GM.terrestrial * (radius / 6371) ** 3 * 1.3 });
+    if (i === homeIdx) home = b;
+    if (type === 'gas') {
+      const nm = ri(S, 1, 3);
+      for (let k = 0; k < nm; k++) {
+        const r = (k + 1) * rr(S, 3e5, 7e5); const mt = chance(S, 0.7) ? 'ice' : 'terrestrial';
+        mkBody(S, sys, { name: name + ' ' + ROMAN[k], type: mt, parent: b.id, orbit: r, period: moonPeriod(r, b.gm), phase: rr(S, 0, 6.283), radius: Math.round(rr(S, 400, 2600)), hab: 0, min: genMinerals(S, mt, rich) });
+      }
+    }
+    a *= rr(S, 1.5, 2.1);
+  }
+  const na = ri(S, 0, 3);
+  for (let k = 0; k < na; k++) {
+    const aa = hz * rr(S, 2, 3.5);
+    mkBody(S, sys, { name: sys.name + ' ' + (opt.short || 'A') + '-' + (101 + k * 37 + ri(S, 0, 30)), type: 'asteroid', orbit: aa * AU, period: planetPeriod(aa * AU, M), phase: rr(S, 0, 6.283), radius: Math.round(rr(S, 60, 400)), hab: 0, min: genMinerals(S, 'asteroid', opt.rich ? 2 : 1.2) });
+  }
+  return home;
+}
+
+/* ---------- Galaxy ---------- */
+function mkSystem(S, name, spec, mass, color, gx, gy) {
+  const s = { id: nid(S), name, spec, mass, color, gx, gy, bodies: [], jps: [] };
+  S.systems[s.id] = s; return s;
+}
+function connect(S, a, b) {
+  const ang = rr(S, 0, 6.283); const r1 = rr(S, 3, 11) * AU * Math.sqrt(Math.max(0.3, a.mass));
+  const ang2 = rr(S, 0, 6.283); const r2 = rr(S, 3, 11) * AU * Math.sqrt(Math.max(0.3, b.mass));
+  const j1 = { id: nid(S), sys: a.id, x: Math.cos(ang) * r1, y: Math.sin(ang) * r1, dest: 0 };
+  const j2 = { id: nid(S), sys: b.id, x: Math.cos(ang2) * r2, y: Math.sin(ang2) * r2, dest: j1.id };
+  j1.dest = j2.id; S.jps[j1.id] = j1; S.jps[j2.id] = j2; a.jps.push(j1.id); b.jps.push(j2.id);
+}
+function linked(S, a, b) { return a.jps.some(j => S.jps[S.jps[j].dest].sys === b.id); }
+
+function sysGraphDist(S, from) {
+  const d = { [from]: 0 }; const q = [from];
+  while (q.length) { const s = q.shift(); for (const j of S.systems[s].jps) { const t = S.jps[S.jps[j].dest].sys; if (d[t] === undefined) { d[t] = d[s] + 1; q.push(t); } } }
+  return d;
+}
+
+/* ---------- Empires ---------- */
+function mkEmpire(S, id, o) {
+  const e = Object.assign({
+    id, name: 'Empire', color: '#fff', isPlayer: false, monster: false,
+    tech: blankTech(0), rprog: {}, research: [], rpBank: 0,
+    stock: zeroMin(), queue: [], shipQueue: [], designs: [], rates: null,
+    known: {}, jpKnown: {}, jpExplored: {}, det: {}, contacts: {}, knownCol: {},
+    stats: { built: 0, lost: 0, killed: 0 }, classCount: {}, prodMul: 1, idleIP: 0,
+  }, o);
+  S.empires[id] = e; return e;
+}
+
+function mkDesign(S, e, name, role, comps) {
+  const d = { id: nid(S), emp: e.id, name, role, comps: Object.assign({}, comps), tech: Object.assign({}, e.tech), obsolete: false };
+  d.stats = designStats(d.comps, d.tech);
+  S.designs[d.id] = d; e.designs.push(d.id); return d;
+}
+
+const TEMPLATES = {
+  surveyor: { engine: 2, fuel: 5, survey: 1, sensor: 1, armor: 2 },
+  colonizer: { engine: 4, fuel: 4, colony: 2, armor: 2 },
+  frigate: { engine: 4, fuel: 3, laser: 3, armor: 8, sensor: 1, pd: 1 },
+  missile: { engine: 6, fuel: 4, launcher: 4, magazine: 4, armor: 8, sensor: 2, pd: 2 },
+  cruiser: { engine: 10, fuel: 6, laser: 4, railgun: 4, launcher: 2, magazine: 3, armor: 24, shield: 3, pd: 3, sensor: 2 },
+  station: { laser: 6, launcher: 4, magazine: 8, pd: 4, armor: 30, shield: 4, sensor: 2 },
+  dropship: { engine: 4, fuel: 3, troops: 3, armor: 6 },
+};
+function templateComps(e, role) {
+  const base = Object.assign({}, TEMPLATES[role]);
+  if (!e.tech.shields) delete base.shield;
+  const k = 1 + 0.35 * e.tech.shipbuilding;
+  if (['frigate', 'missile', 'cruiser', 'station'].includes(role)) for (const c in base) if (c !== 'sensor') base[c] = Math.max(1, Math.round(base[c] * k));
+  // keep under hull limit
+  let st = designStats(base, e.tech);
+  while (st.mass > maxHull(e)) { for (const c in base) if (base[c] > 1) base[c] = Math.max(1, Math.floor(base[c] * 0.9)); st = designStats(base, e.tech); }
+  return base;
+}
+
+/* ---------- Ships & fleets ---------- */
+function mkFleet(S, e, name, sys, x, y, o) {
+  const f = Object.assign({ id: nid(S), emp: e.id, name, sys, x, y, orders: [], stance: 'engage', auto: true, orbit: null, ships: [], moving: false, home: null }, o || {});
+  S.fleets[f.id] = f; return f;
+}
+function mkShip(S, e, d, f) {
+  e.classCount[d.id] = (e.classCount[d.id] || 0) + 1;
+  const st = d.stats;
+  const sh = {
+    id: nid(S), d: d.id, emp: e.id, fleet: f.id, name: d.name + ' ' + String(e.classCount[d.id]).padStart(2, '0'),
+    structure: st.structure, armor: st.armor, shield: st.shield, fuel: st.fuel, ammo: st.ammo, troops: st.troops,
+    lost: {}, cd: {}, pdCharge: 0, kills: 0, built: S.time,
+  };
+  for (const w of WEAPONS) if (d.comps[w]) sh.cd[w] = new Array(d.comps[w]).fill(0).map(() => rnd(S) * 3);
+  S.ships[sh.id] = sh; f.ships.push(sh.id); return sh;
+}
+const D = (S, sh) => S.designs[sh.d];
+const alive = (S, sh, c) => Math.max(0, (D(S, sh).comps[c] || 0) - (sh.lost[c] || 0));
+function shipSpeed(S, sh) {
+  const d = D(S, sh); const st = d.stats; if (st.station) return 0;
+  let sp = st.speed * (st.thrust > 0 ? alive(S, sh, 'engine') / d.comps.engine : 0);
+  if (sh.fuel <= 0) sp = Math.min(sp, 60);
+  return sp;
+}
+function shipSensor(S, sh) { const d = D(S, sh); return 0.5 + alive(S, sh, 'sensor') * (d.stats.per.sensor ? d.stats.per.sensor.sensor : 0); }
+function fleetSpeed(S, f) { let m = Infinity; for (const id of f.ships) m = Math.min(m, shipSpeed(S, S.ships[id])); return m === Infinity ? 0 : m; }
+function isStationFleet(S, f) { return f.ships.length > 0 && f.ships.every(id => D(S, S.ships[id]).stats.station); }
+function fleetMass(S, f) { let m = 0; for (const id of f.ships) m = Math.max(m, D(S, S.ships[id]).stats.mass); return m; }
+function fleetArmed(S, f) { return f.ships.some(id => shipArmed(S, S.ships[id])); }
+function shipArmed(S, sh) {
+  const d = D(S, sh);
+  return alive(S, sh, 'laser') > 0 || alive(S, sh, 'railgun') > 0 || (alive(S, sh, 'launcher') > 0 && sh.ammo > 0);
+}
+function fleetRanges(S, f) {
+  let mn = Infinity, mx = 0;
+  for (const id of f.ships) {
+    const sh = S.ships[id]; const p = D(S, sh).stats.per;
+    for (const w of WEAPONS) {
+      if (!alive(S, sh, w)) continue; if (w === 'launcher' && sh.ammo <= 0) continue;
+      mn = Math.min(mn, p[w].range); mx = Math.max(mx, p[w].range);
+    }
+  }
+  return { min: mn === Infinity ? 0 : mn, max: mx };
+}
+function fleetStrength(S, f) {
+  let s = 0;
+  for (const id of f.ships) {
+    const sh = S.ships[id]; const st = D(S, sh).stats;
+    if (!shipArmed(S, sh)) continue;
+    const frac = (sh.structure + sh.armor + sh.shield) / (st.structure + st.armor + st.shield || 1);
+    s += Math.sqrt(st.dps * (st.structure + st.armor + st.shield)) * frac;
+  }
+  return s;
+}
+function fleetTroops(S, f) { let t = 0; for (const id of f.ships) { const sh = S.ships[id]; if (alive(S, sh, 'troops')) t += sh.troops * alive(S, sh, 'troops') / D(S, sh).comps.troops; } return t; }
+
+/* ---------- Positions ---------- */
+function bodyPos(S, b) {
+  if (!S._pc || S._pc.t !== S.time) S._pc = { t: S.time, m: {} };
+  let p = S._pc.m[b.id]; if (p) return p;
+  const a = b.phase + 2 * Math.PI * (S.time / b.period);
+  let x = Math.cos(a) * b.orbit, y = Math.sin(a) * b.orbit;
+  if (b.parent != null) { const pp = bodyPos(S, S.bodies[b.parent]); x += pp[0]; y += pp[1]; }
+  p = [x, y]; S._pc.m[b.id] = p; return p;
+}
+function colonyAt(S, bodyId) { for (const id in S.colonies) if (S.colonies[id].body === bodyId) return S.colonies[id]; return null; }
+
+/* ---------- Events ---------- */
+function ev(S, emp, type, msg, o) {
+  const e = Object.assign({ t: S.time, emp, type, msg, seq: (S.seq = (S.seq || 0) + 1) }, o || {});
+  S.log.push(e); if (S.log.length > 400) S.log.splice(0, S.log.length - 400);
+  if (emp === PLAYER && o && o.interrupt) S.interrupt = S.interrupt || e;
+  return e;
+}
+
+/* ---------- New game ---------- */
+function newGame(opts) {
+  opts = opts || {};
+  const S = {
+    v: 1, seed: opts.seed || (Date.now() % 1e9), rng: 0, time: 0, day: 0, nextId: 1,
+    systems: {}, bodies: {}, jps: {}, empires: [], colonies: {}, fleets: {}, ships: {}, designs: {}, missiles: {},
+    log: [], fx: [], over: null, interrupt: null, settings: { difficulty: opts.difficulty || 'normal' },
+  };
+  S.rng = S.seed | 0;
+  const N = opts.systems || 16;
+  // layout
+  const pts = [{ x: 6, y: 30 }];
+  let guard = 0;
+  while (pts.length < N && guard++ < 5000) {
+    const p = { x: rr(S, 2, 98), y: rr(S, 4, 56) };
+    if (pts.every(q => dist(p.x, p.y, q.x, q.y) > 13)) pts.push(p);
+  }
+  const names = shuffle(S, STARS.slice());
+  const sol = mkSystem(S, 'Sol', 'G2V', 1, '#fff1d6', pts[0].x, pts[0].y);
+  const sys = [sol];
+  for (let i = 1; i < pts.length; i++) { const st = names[i - 1]; sys.push(mkSystem(S, st[0], st[1], st[2], st[3], pts[i].x, pts[i].y)); }
+  // lanes: two nearest neighbours, then join components
+  const deg = s => s.jps.length;
+  for (const a of sys) {
+    const near = sys.filter(b => b !== a).sort((p, q) => dist(a.gx, a.gy, p.gx, p.gy) - dist(a.gx, a.gy, q.gx, q.gy));
+    let k = 0;
+    for (const b of near) { if (k >= 2) break; if (linked(S, a, b)) { k++; continue; } if (deg(b) >= 4 || deg(a) >= 4) continue; connect(S, a, b); k++; }
+  }
+  for (;;) {
+    const d = sysGraphDist(S, sol.id); const inC = sys.filter(s => d[s.id] !== undefined), out = sys.filter(s => d[s.id] === undefined);
+    if (!out.length) break;
+    let best = null, bd = Infinity;
+    for (const a of inC) for (const b of out) { const dd = dist(a.gx, a.gy, b.gx, b.gy); if (dd < bd) { bd = dd; best = [a, b]; } }
+    connect(S, best[0], best[1]);
+  }
+  const gd = sysGraphDist(S, sol.id);
+  const maxD = Math.max(...Object.values(gd));
+  const rivalCands = sys.filter(s => gd[s.id] >= Math.min(maxD, 5) && s.mass > 0.3);
+  const rivalSys = rivalCands.length ? pick(S, rivalCands) : sys.filter(s => gd[s.id] === maxD)[0];
+  const neighbours = sys.filter(s => gd[s.id] === 1);
+  const gardenSys = neighbours.length ? pick(S, neighbours) : null;
+  const rd = sysGraphDist(S, rivalSys.id);
+  const ruinCands = shuffle(S, sys.filter(s => s !== sol && s !== rivalSys && s !== gardenSys && gd[s.id] >= 2 && rd[s.id] >= 2));
+  const ruinSys = ruinCands.slice(0, 3);
+  // bodies
+  const earth = genSol(S, sol);
+  let rivalHome = null;
+  for (const s of sys) {
+    if (s === sol) continue;
+    const h = genSystem(S, s, { home: s === rivalSys, garden: s === gardenSys, rich: ruinSys.includes(s), short: s.name.split(' ')[0].slice(0, 2).toUpperCase() });
+    if (s === rivalSys) rivalHome = h;
+  }
+  // empires
+  const diff = { easy: 0.75, normal: 1, hard: 1.35 }[S.settings.difficulty] || 1;
+  const P = mkEmpire(S, PLAYER, { name: opts.playerName || 'Terran Commonwealth', color: '#5fd4ff', isPlayer: true });
+  const R = mkEmpire(S, RIVAL, { name: opts.rivalName || 'Vashti Hegemony', color: '#ff5c7a', prodMul: diff, ai: { think: 0 } });
+  const X = mkEmpire(S, SENTINEL, { name: 'Precursor Sentinels', color: '#c9a2ff', monster: true, tech: blankTech(2) });
+  // homeworlds
+  for (const [e, body, sysObj] of [[P, earth, sol], [R, rivalHome, rivalSys]]) {
+    e.known[sysObj.id] = { surveyed: true, progress: 1 };
+    for (const j of sysObj.jps) e.jpKnown[j] = true;
+    for (const bid of sysObj.bodies) S.bodies[bid].surveyed[e.id] = true;
+    e.home = body.id; e.homeSys = sysObj.id;
+    e.stock = { metals: 5000, volatiles: 2500, crystals: 2500, exotics: 1000 };
+    const c = mkColony(S, e, body, 800);
+    Object.assign(c.inst, { mine: 70, factory: 100, lab: 20, shipyard: 3, automine: 0, infra: 0 });
+    c.isHome = true;
+    if (e === P) {
+      e.dn = { surveyor: 'Pathfinder', colonizer: 'Ark', frigate: 'Sparrow', missile: 'Javelin', cruiser: 'Bulwark', station: 'Aegis', dropship: 'Lander' };
+    } else {
+      e.dn = { surveyor: 'Seeker', colonizer: 'Seedship', frigate: 'Talon', missile: 'Lance', cruiser: 'Monolith', station: 'Citadel', dropship: 'Spear' };
+    }
+    const des = {};
+    for (const role of Object.keys(TEMPLATES)) des[role] = mkDesign(S, e, e.dn[role], role, templateComps(e, role));
+    e.roleDesign = {}; for (const r in des) e.roleDesign[r] = des[r].id;
+    const [bx, by] = bodyPos(S, body);
+    const sv1 = mkFleet(S, e, 'Survey Group 1', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false }); mkShip(S, e, des.surveyor, sv1);
+    const sv2 = mkFleet(S, e, 'Survey Group 2', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false }); mkShip(S, e, des.surveyor, sv2);
+    const col = mkFleet(S, e, 'Colony Group', sysObj.id, bx, by, { orbit: body.id, stance: 'evade', auto: false }); mkShip(S, e, des.colonizer, col);
+    const hf = mkFleet(S, e, 'Home Fleet', sysObj.id, bx, by, { orbit: body.id });
+    for (let i = 0; i < 4; i++) mkShip(S, e, des.frigate, hf);
+    for (let i = 0; i < 2; i++) mkShip(S, e, des.missile, hf);
+    const st = mkFleet(S, e, body.name + ' Defense', sysObj.id, bx, by, { orbit: body.id, stance: 'hold' });
+    mkShip(S, e, des.station, st); mkShip(S, e, des.station, st);
+  }
+  // sentinels at ruins
+  for (const s of ruinSys) {
+    const cand = s.bodies.map(b => S.bodies[b]).filter(b => b.type !== 'gas' && b.parent == null);
+    const rb = cand.length ? pick(S, cand) : S.bodies[s.bodies[0]];
+    if (!rb) continue;
+    rb.ruins = true; rb.ruinsTaken = false;
+    const dW = mkDesign(S, X, 'Sentinel', 'cruiser', { engine: 4, laser: 4, railgun: 4, launcher: 2, magazine: 4, armor: 30, shield: 3, pd: 3, sensor: 3 });
+    const [x, y] = bodyPos(S, rb);
+    const f = mkFleet(S, X, 'Sentinel Swarm', s.id, x, y, { orbit: rb.id, home: rb.id });
+    const n = ri(S, 2, 3); for (let i = 0; i < n; i++) mkShip(S, X, dW, f);
+  }
+  S.ids = { sol: sol.id, rivalSys: rivalSys.id };
+  computeRates(S);
+  updateDetection(S);
+  ev(S, PLAYER, 'info', 'January 1, 2100. The Commonwealth looks to the stars. Survey Sol\'s jump points and find a world for the Ark.', {});
+  return S;
+}
+
+function mkColony(S, e, body, pop) {
+  const c = { id: nid(S), emp: e.id, body: body.id, sys: body.sys, name: body.name, pop: pop || 0, inst: { mine: 0, automine: 0, factory: 0, lab: 0, shipyard: 0, infra: 0 }, founded: S.time, isHome: false, gdmg: 0 };
+  S.colonies[c.id] = c;
+  body.surveyed[e.id] = true;
+  return c;
+}
+
+/* ---------- Economy ---------- */
+function habCap(S, b, e) {
+  if (b.type === 'gas') return 0;
+  let h = b.hab; if (h > 0) h = Math.min(1, h + 0.05 * e.tech.biology);
+  return 1000 * h * Math.pow(b.radius / 6371, 2);
+}
+function colonyCap(S, c) { const e = S.empires[c.emp]; return habCap(S, S.bodies[c.body], e) + c.inst.infra * 2 * (1 + 0.1 * e.tech.biology); }
+function colonyReq(c) { return (c.inst.mine + c.inst.factory + c.inst.lab) * 2 + c.inst.shipyard * 5; }
+function colonyEff(c) { const r = colonyReq(c); return r <= 0 ? 1 : Math.min(1, (c.pop * 0.5) / r); }
+function garrison(S, c) { const e = S.empires[c.emp]; return Math.max(0, (5 + c.pop * 0.05 + (c.isHome ? 60 : 0)) * tm(e.tech.ground) - c.gdmg); }
+function colonyOutput(S, c) {
+  const e = S.empires[c.emp]; const b = S.bodies[c.body]; const eff = colonyEff(c); const pm = e.prodMul || 1;
+  const o = { ip: (c.inst.factory * 20 * eff * tm(e.tech.industry) + c.pop * 0.4) * pm, rp: c.inst.lab * 25 * eff * tm(e.tech.computing) * pm, bp: c.inst.shipyard ? 1200 * tm(e.tech.shipbuilding) * eff * pm : 0, mine: zeroMin(), eff };
+  const mines = (c.inst.mine * eff + c.inst.automine) * 20 * tm(e.tech.mining) * pm;
+  for (const k of MIN) if (b.min[k] && b.min[k][0] > 0) o.mine[k] = mines * b.min[k][1];
+  return o;
+}
+function computeRates(S) {
+  for (const e of S.empires) {
+    if (e.monster) continue;
+    const r = { ip: 0, rp: 0, mine: zeroMin(), pop: 0, cols: 0 };
+    for (const id in S.colonies) {
+      const c = S.colonies[id]; if (c.emp !== e.id) continue;
+      const o = colonyOutput(S, c); r.ip += o.ip; r.rp += o.rp; r.pop += c.pop; r.cols++;
+      for (const k of MIN) r.mine[k] += o.mine[k];
+    }
+    e.rates = r;
+  }
+}
+function canAfford(e, cost, n) { n = n || 1; for (const k in cost) if ((e.stock[k] || 0) < cost[k] * n) return false; return true; }
+function pay(e, cost, n) { n = n || 1; for (const k in cost) e.stock[k] -= cost[k] * n; }
+
+function dailyEconomy(S, e) {
+  const days = 1 / 365.25;
+  // mining + population
+  for (const id in S.colonies) {
+    const c = S.colonies[id]; if (c.emp !== e.id) continue;
+    const b = S.bodies[c.body]; const o = colonyOutput(S, c);
+    for (const k of MIN) { if (!o.mine[k]) continue; const amt = Math.min(b.min[k][0], o.mine[k] * days); b.min[k][0] -= amt; e.stock[k] += amt; }
+    const cap = colonyCap(S, c);
+    if (c.pop > 0 || cap > 0) {
+      const g = (c.isHome ? 0.03 : 0.05) * (1 + 0.15 * e.tech.biology);
+      if (cap > 0 && c.pop < cap) c.pop += c.pop * g * (1 - c.pop / cap) * days;
+      else if (c.pop > cap) c.pop -= (c.pop - cap) * 0.1 * days;
+      if (c.pop < 0.01) c.pop = 0;
+    }
+    if (c.gdmg > 0) c.gdmg = Math.max(0, c.gdmg - c.gdmg * 0.05 - 0.1);
+  }
+  // civilian migration: crowded worlds send settlers to colonies with room
+  if (S.day % 30 === 0) {
+    const cols = Object.values(S.colonies).filter(c => c.emp === e.id);
+    let pool = 0;
+    for (const c of cols) { const cap = colonyCap(S, c); if (c.isHome && c.pop > 50) { const m = c.pop * 0.0006; c.pop -= m; pool += m; } else if (c.pop > cap * 0.95 && cap > 0) { const m = (c.pop - cap * 0.95) * 0.5; c.pop -= m; pool += m; } }
+    const dest = cols.filter(c => !c.isHome && colonyCap(S, c) - c.pop > 0.5);
+    const room = dest.reduce((s, c) => s + (colonyCap(S, c) - c.pop), 0);
+    if (room > 0) for (const c of dest) c.pop += Math.min(colonyCap(S, c) - c.pop, pool * (colonyCap(S, c) - c.pop) / room);
+    else { const h = cols.find(c => c.isHome); if (h) h.pop += pool; }
+  }
+  // research
+  let rp = e.rates.rp * days + e.rpBank; e.rpBank = 0;
+  while (rp > 0 && e.research.length) {
+    const line = e.research[0];
+    if (e.tech[line] >= TECH_MAX) { e.research.shift(); continue; }
+    const cost = techCost(line, e.tech[line]); const prog = e.rprog[line] || 0;
+    const use = Math.min(rp, cost - prog); e.rprog[line] = prog + use; rp -= use;
+    if (e.rprog[line] >= cost - 1e-6) {
+      e.tech[line]++; e.rprog[line] = 0; e.research.shift();
+      ev(S, e.id, 'research', TECHS[line].name + ' ' + e.tech[line] + ' researched.' + (e.isPlayer ? ' New designs will use it.' : ''), {});
+    }
+  }
+  if (rp > 0) e.rpBank = Math.min(rp, e.rates.rp * 2 + 500);
+  // industry queue
+  let ip = e.rates.ip * days; let stalled = false;
+  for (const it of e.queue) {
+    if (ip <= 0) break;
+    const c = S.colonies[it.col]; if (!c || c.emp !== e.id) { it.qty = 0; continue; }
+    let def;
+    if (it.kind === 'inst') def = { ip: INST[it.inst].ip, cost: INST[it.inst].cost };
+    else { const d = S.designs[it.design]; def = { ip: d.stats.bp, cost: d.stats.cost }; }
+    while (ip > 0 && it.qty > 0) {
+      if (!it.started) { if (!canAfford(e, def.cost)) { it.stalled = true; stalled = true; break; } pay(e, def.cost); it.started = true; it.stalled = false; }
+      const use = Math.min(ip, def.ip - it.progress); it.progress += use; ip -= use;
+      if (it.progress >= def.ip - 1e-6) {
+        it.progress = 0; it.started = false; it.qty--;
+        if (it.kind === 'inst') { c.inst[it.inst]++; if (it.inst === 'shipyard') ev(S, e.id, 'build', 'New slipway completed at ' + c.name + '.', {}); }
+        else spawnStation(S, e, S.designs[it.design], c);
+        if (it.qty === 0) ev(S, e.id, 'build', (it.kind === 'inst' ? INST[it.inst].name : S.designs[it.design].name) + ' construction finished at ' + c.name + '.', { minor: true });
+      }
+    }
+  }
+  e.queue = e.queue.filter(it => it.qty > 0);
+  e.idleIP = ip > 0.01 ? ip * 365.25 : 0;
+  e.stalledBuild = stalled;
+  // shipyards
+  for (const id in S.colonies) {
+    const c = S.colonies[id]; if (c.emp !== e.id || !c.inst.shipyard) continue;
+    const rate = colonyOutput(S, c).bp * days; let slots = c.inst.shipyard;
+    for (const it of e.shipQueue) {
+      if (slots <= 0) break; if (it.col !== c.id) continue;
+      const d = S.designs[it.design]; if (!d) { it.done = true; continue; }
+      if (d.stats.mass > maxHull(e)) { it.stalled = 'hull'; continue; }
+      if (!it.started) { if (!canAfford(e, d.stats.cost)) { it.stalled = 'minerals'; continue; } pay(e, d.stats.cost); it.started = true; it.stalled = false; }
+      slots--; it.progress += rate;
+      if (it.progress >= d.stats.bp) { it.done = true; spawnShip(S, e, d, c); }
+    }
+  }
+  e.shipQueue = e.shipQueue.filter(it => !it.done);
+}
+
+function spawnStation(S, e, d, c) {
+  const b = S.bodies[c.body]; const [x, y] = bodyPos(S, b);
+  let f = Object.values(S.fleets).find(f => f.emp === e.id && f.orbit === b.id && isStationFleet(S, f));
+  if (!f) f = mkFleet(S, e, c.name + ' Defense', b.sys, x, y, { orbit: b.id, stance: 'hold' });
+  mkShip(S, e, d, f); e.stats.built++;
+}
+function spawnShip(S, e, d, c) {
+  const b = S.bodies[c.body]; const [x, y] = bodyPos(S, b);
+  const grp = d.stats.armed ? 'war' : d.role;
+  let f = Object.values(S.fleets).find(f => f.emp === e.id && f.orbit === b.id && f.newcon === grp && !f.orders.length);
+  const label = { war: 'Warships', surveyor: 'Survey', colonizer: 'Colony', dropship: 'Troops' }[grp] || 'Auxiliary';
+  if (!f) f = mkFleet(S, e, 'New ' + label + ' (' + c.name + ')', b.sys, x, y, { orbit: b.id, newcon: grp, stance: d.stats.armed ? 'engage' : 'evade', auto: d.stats.armed });
+  const sh = mkShip(S, e, d, f); e.stats.built++;
+  ev(S, e.id, 'build', sh.name + ' (' + d.name + ', ' + Math.round(d.stats.mass) + ' t) launched at ' + c.name + '.', { sys: b.sys, fleet: f.id });
+  return sh;
+}
+
+/* ---------- Maintenance: refuel, rearm, repair ---------- */
+function dailyMaintenance(S, e) {
+  for (const fid in S.fleets) {
+    const f = S.fleets[fid]; if (f.emp !== e.id) continue;
+    let col = null;
+    for (const cid in S.colonies) {
+      const c = S.colonies[cid]; if (c.emp !== e.id || c.sys !== f.sys) continue;
+      const [x, y] = bodyPos(S, S.bodies[c.body]); if (dist(x, y, f.x, f.y) < 3e5) { col = c; break; }
+    }
+    if (!col) continue;
+    for (const id of f.ships) {
+      const sh = S.ships[id]; const d = D(S, sh); const st = d.stats;
+      if (sh.fuel < st.fuel) { const need = st.fuel - sh.fuel; const v = Math.min(need * 0.1, e.stock.volatiles); e.stock.volatiles -= v; sh.fuel += v * 10; }
+      if (sh.ammo < st.ammo && alive(S, sh, 'magazine')) { const n = Math.min(st.ammo - sh.ammo, 12); let k = 0; while (k < n && canAfford(e, MISSILE_COST)) { pay(e, MISSILE_COST); k++; } sh.ammo += k; }
+      if (st.troops && sh.troops < st.troops && col.pop > 10) sh.troops = st.troops;
+      if (col.inst.shipyard > 0) {
+        const lostKeys = Object.keys(sh.lost).filter(k => sh.lost[k] > 0);
+        if (lostKeys.length) { const k = lostKeys[0]; if (canAfford(e, COMP[k].cost, 0.5)) { pay(e, COMP[k].cost, 0.5); sh.lost[k]--; } }
+        if (sh.structure < st.structure) { sh.structure = Math.min(st.structure, sh.structure + st.structure * 0.1); e.stock.metals -= st.mass * 0.005; }
+        if (sh.armor < st.armor) { sh.armor = Math.min(st.armor, sh.armor + st.armor * 0.15); e.stock.metals -= st.mass * 0.005; }
+      }
+    }
+  }
+}
+
+/* ---------- Detection ---------- */
+function sensorSources(S, e, sysId) {
+  const src = [];
+  for (const fid in S.fleets) {
+    const f = S.fleets[fid]; if (f.emp !== e.id || f.sys !== sysId) continue;
+    let s = 0; for (const id of f.ships) s = Math.max(s, shipSensor(S, S.ships[id]));
+    src.push([f.x, f.y, s]);
+  }
+  for (const cid in S.colonies) {
+    const c = S.colonies[cid]; if (c.emp !== e.id || c.sys !== sysId) continue;
+    const [x, y] = bodyPos(S, S.bodies[c.body]); src.push([x, y, (c.pop > 1 ? 12 : 4) * tm(e.tech.sensors)]);
+  }
+  return src;
+}
+function updateDetection(S) {
+  const bySys = {};
+  for (const fid in S.fleets) { const f = S.fleets[fid]; (bySys[f.sys] = bySys[f.sys] || []).push(f); }
+  for (const e of S.empires) {
+    const prev = e.det; const det = {};
+    const presence = {};
+    for (const fid in S.fleets) if (S.fleets[fid].emp === e.id) presence[S.fleets[fid].sys] = 1;
+    for (const cid in S.colonies) if (S.colonies[cid].emp === e.id) presence[S.colonies[cid].sys] = 1;
+    for (const sys in presence) {
+      const fl = bySys[sys]; if (!fl) continue;
+      const enemies = fl.filter(f => f.emp !== e.id); if (!enemies.length) continue;
+      const src = sensorSources(S, e, +sys);
+      for (const f of enemies) {
+        const k = Math.sqrt(Math.max(50, fleetMass(S, f)) / 1000) * 1e6;
+        if (src.some(s => dist(s[0], s[1], f.x, f.y) <= s[2] * k)) {
+          det[f.id] = 1;
+          e.contacts[f.id] = { x: f.x, y: f.y, t: S.time, sys: f.sys, n: f.ships.length, emp: f.emp, mass: fleetMass(S, f), str: fleetStrength(S, f), station: isStationFleet(S, f) };
+          if (!prev[f.id]) {
+            const sysName = S.systems[f.sys].name;
+            const armed = fleetArmed(S, f);
+            ev(S, e.id, 'contact', 'Contact: ' + f.ships.length + ' ' + S.empires[f.emp].name + ' ship' + (f.ships.length > 1 ? 's' : '') + (armed ? '' : ' (unarmed)') + ' detected in ' + sysName + '.', { sys: f.sys, fleet: f.id, interrupt: armed || isStationFleet(S, f) });
+            if (e.ai && S.empires[f.emp].monster) e.ai.avoid = Object.assign(e.ai.avoid || {}, { [f.sys]: 1 });
+          }
+        }
+      }
+      for (const cid in S.colonies) { const c = S.colonies[cid]; if (c.sys === +sys && c.emp !== e.id && !e.knownCol[c.id]) { e.knownCol[c.id] = 1; ev(S, e.id, 'contact', 'Discovered ' + S.empires[c.emp].name + ' colony on ' + c.name + '.', { sys: c.sys, interrupt: e.isPlayer }); } }
+    }
+    e.det = det;
+    for (const id in e.contacts) if (!S.fleets[id] || S.time - e.contacts[id].t > 180 * DAY) delete e.contacts[id];
+  }
+}
+const detected = (S, e, f) => !!S.empires[e].det[f.id];
+
+/* ---------- Orders & paths ---------- */
+function findPath(S, e, fromSys, toSys) {
+  if (fromSys === toSys) return [];
+  const prev = {}; const q = [fromSys]; prev[fromSys] = null;
+  while (q.length) {
+    const s = q.shift();
+    for (const j of S.systems[s].jps) {
+      if (!e.jpExplored[j]) continue;
+      const t = S.jps[S.jps[j].dest].sys;
+      if (prev[t] !== undefined) continue; prev[t] = j; if (t === toSys) { q.length = 0; break; } q.push(t);
+    }
+  }
+  if (prev[toSys] === undefined) return null;
+  const path = []; let s = toSys;
+  while (s !== fromSys) { const j = prev[s]; path.unshift(j); s = S.jps[j].sys; }
+  return path;
+}
+function orderGoto(S, f, toSys, final, append) {
+  const e = S.empires[f.emp];
+  const startSys = append && f.orders.length ? orderEndSys(S, f) : f.sys;
+  const path = findPath(S, e, startSys, toSys); if (!path) return false;
+  const o = path.map(j => ({ type: 'jump', jp: j }));
+  if (final) o.push(final);
+  if (append) f.orders.push(...o); else f.orders = o;
+  return true;
+}
+function orderEndSys(S, f) { let s = f.sys; for (const o of f.orders) if (o.type === 'jump') s = S.jps[S.jps[o.jp].dest].sys; return s; }
+function orderTarget(S, f, o) {
+  switch (o.type) {
+    case 'move': return [o.x, o.y];
+    case 'body': case 'colonize': case 'invade': { const b = S.bodies[o.body]; return b && b.sys === f.sys ? bodyPos(S, b) : null; }
+    case 'jump': { const j = S.jps[o.jp]; return j.sys === f.sys ? [j.x, j.y] : null; }
+    case 'attack': { const t = S.fleets[o.fleet]; if (!t || t.sys !== f.sys) return null; if (detected(S, f.emp, t)) return [t.x, t.y]; const c = S.empires[f.emp].contacts[t.id]; return c ? [c.x, c.y] : null; }
+    case 'follow': { const t = S.fleets[o.fleet]; return t && t.sys === f.sys ? [t.x, t.y] : null; }
+  }
+  return null;
+}
+function orderLabel(S, o) {
+  switch (o.type) {
+    case 'move': return 'Move to point';
+    case 'body': return 'Move to ' + S.bodies[o.body].name;
+    case 'colonize': return 'Colonize ' + S.bodies[o.body].name;
+    case 'invade': return 'Invade ' + S.bodies[o.body].name;
+    case 'jump': { const j = S.jps[o.jp]; return 'Jump to ' + (S.empires[PLAYER].jpExplored[j.id] ? S.systems[S.jps[j.dest].sys].name : 'unexplored space'); }
+    case 'survey': return 'Survey system';
+    case 'attack': { const t = S.fleets[o.fleet]; return 'Attack ' + (t ? t.name : 'target'); }
+    case 'follow': { const t = S.fleets[o.fleet]; return 'Follow ' + (t ? t.name : 'fleet'); }
+  }
+  return o.type;
+}
+
+/* ---------- Movement ---------- */
+function moveToward(S, f, tx, ty, sp, dt, stopAt) {
+  const d = dist(f.x, f.y, tx, ty); const want = d - (stopAt || 0);
+  if (want <= 0) return true;
+  const step = sp * dt;
+  if (step >= want) { const k = want / d; f.x += (tx - f.x) * k; f.y += (ty - f.y) * k; burn(S, f, dt * want / step); f.moving = true; return true; }
+  f.x += (tx - f.x) / d * step; f.y += (ty - f.y) / d * step; burn(S, f, dt); f.moving = true; return false;
+}
+function moveAway(S, f, tx, ty, sp, dt) {
+  const d = dist(f.x, f.y, tx, ty) || 1; const step = sp * dt;
+  f.x -= (tx - f.x) / d * step; f.y -= (ty - f.y) / d * step; burn(S, f, dt); f.moving = true;
+}
+function burn(S, f, dt) {
+  if (S.empires[f.emp].monster) return;
+  for (const id of f.ships) { const sh = S.ships[id]; const d = D(S, sh); if (!d.comps.engine) continue; sh.fuel = Math.max(0, sh.fuel - d.stats.per.engine.fuelUse * alive(S, sh, 'engine') * dt / DAY); }
+}
+function enemyFleetsIn(S, empId, sysId, onlyDetected) {
+  const out = [];
+  for (const id in S.fleets) { const g = S.fleets[id]; if (g.emp === empId || g.sys !== sysId || !g.ships.length) continue; if (onlyDetected && !detected(S, empId, g)) continue; out.push(g); }
+  return out;
+}
+function nearestThreat(S, f, radius, armedOnly) {
+  let best = null, bd = radius;
+  for (const g of enemyFleetsIn(S, f.emp, f.sys, true)) { if (armedOnly && !fleetArmed(S, g)) continue; const d = dist(f.x, f.y, g.x, g.y); if (d < bd) { bd = d; best = g; } }
+  return best;
+}
+
+function stepFleets(S, dt) {
+  for (const fid in S.fleets) {
+    const f = S.fleets[fid]; f.moving = false;
+    if (!f.ships.length) continue;
+    const e = S.empires[f.emp];
+    const sp = fleetSpeed(S, f);
+    // station or orbiting with nothing to do
+    let o = f.orders[0];
+    // tactical behaviour
+    let tactical = null;
+    if (o && o.type === 'attack') tactical = S.fleets[o.fleet];
+    else if (!o && f.auto && sp > 0 && fleetArmed(S, f)) {
+      const r = e.monster ? 15e6 : 25e6;
+      const t = nearestThreat(S, f, r, false);
+      if (t && (!e.monster || !f.home || dist(...bodyPos(S, S.bodies[f.home]), t.x, t.y) < 20e6)) tactical = t;
+    }
+    if (tactical && tactical.sys === f.sys && tactical.ships.length && sp > 0) {
+      const tgt = orderTarget(S, f, { type: 'attack', fleet: tactical.id });
+      if (!tgt) { if (o && o.type === 'attack') { if (!e.contacts[tactical.id]) f.orders.shift(); } }
+      else {
+        f.orbit = null;
+        const R = fleetRanges(S, f); const d = dist(f.x, f.y, tgt[0], tgt[1]);
+        let want;
+        if (!R.max) want = 0; else if (f.stance === 'standoff') want = R.max * 0.85; else want = Math.max(1000, R.min * 0.6);
+        if (f.stance === 'hold') { /* stay */ }
+        else if (f.stance === 'evade') { if (d < 3 * Math.max(fleetRanges(S, tactical).max, 1e5)) moveAway(S, f, tgt[0], tgt[1], sp, dt); }
+        else if (d > want) moveToward(S, f, tgt[0], tgt[1], sp, dt, want);
+        else if (f.stance === 'standoff' && d < want * 0.75) moveAway(S, f, tgt[0], tgt[1], sp, dt);
+      }
+      continue;
+    }
+    // evasive civilians flee from armed threats when idle or travelling
+    if (f.stance === 'evade' && sp > 0 && !fleetArmed(S, f)) {
+      const t = nearestThreat(S, f, 2.5e6, true);
+      if (t) {
+        f.orbit = null; moveAway(S, f, t.x, t.y, sp, dt); f._evade = (f._evade || 0) + dt;
+        if (f._evade > DAY && f.orders.length) { f.orders = []; f.autoSurvey = false; ev(S, f.emp, 'fleet', f.name + ' broke off its orders: armed hostiles block the way in ' + S.systems[f.sys].name + '.', { sys: f.sys, fleet: f.id }); if (e.ai) { e.ai.avoid = e.ai.avoid || {}; e.ai.avoid[f.sys] = 1; } }
+        continue;
+      }
+      f._evade = 0;
+    }
+    // monsters return home
+    if (e.monster && !o && f.home) { const b = S.bodies[f.home]; const p = bodyPos(S, b); if (dist(f.x, f.y, p[0], p[1]) > 1e5) { if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; continue; } }
+    if (!o) { if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; } continue; }
+    if (o.type === 'survey') {
+      const k = e.known[f.sys]; if (k && k.surveyed) { f.orders.shift(); continue; }
+      if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; }
+      continue;
+    }
+    const tgt = orderTarget(S, f, o);
+    if (!tgt) { f.orders.shift(); continue; }
+    if (sp <= 0) { if (o.type !== 'attack') f.orders.shift(); continue; }
+    f.orbit = null;
+    const arrived = moveToward(S, f, tgt[0], tgt[1], sp, dt, o.type === 'follow' ? 2e4 : 0);
+    if (!arrived) continue;
+    if (o.type === 'follow') continue;
+    if (o.type === 'move') { f.orders.shift(); }
+    else if (o.type === 'body') { f.orbit = o.body; f.orders.shift(); if (e.isPlayer && !f.orders.length) ev(S, e.id, 'fleet', f.name + ' arrived at ' + S.bodies[o.body].name + '.', { minor: true, sys: f.sys, fleet: f.id }); }
+    else if (o.type === 'jump') { transit(S, f, o.jp); f.orders.shift(); }
+    else if (o.type === 'colonize') { f.orbit = o.body; doColonize(S, f, o.body); f.orders.shift(); }
+    else if (o.type === 'invade') { f.orbit = o.body; if (doInvade(S, f, o.body) !== 'wait') f.orders.shift(); }
+  }
+}
+
+function transit(S, f, jpId) {
+  const j = S.jps[jpId]; const t = S.jps[j.dest]; const e = S.empires[f.emp];
+  const newSys = !e.known[t.sys];
+  f.sys = t.sys; f.x = t.x + 2e4; f.y = t.y; f.orbit = null; f.newcon = false;
+  e.jpExplored[j.id] = 1; e.jpExplored[t.id] = 1; e.jpKnown[j.id] = 1; e.jpKnown[t.id] = 1;
+  if (newSys) {
+    e.known[t.sys] = { surveyed: false, progress: 0 };
+    ev(S, e.id, 'explore', f.name + ' jumped into an uncharted system: ' + S.systems[t.sys].name + ' (' + S.systems[t.sys].spec + ').', { sys: t.sys, fleet: f.id });
+  }
+  if (S._fresh) S._fresh.push(f.id);
+}
+
+function doColonize(S, f, bodyId) {
+  const e = S.empires[f.emp]; const b = S.bodies[bodyId];
+  const shId = f.ships.find(id => alive(S, S.ships[id], 'colony') > 0);
+  if (!shId) { ev(S, e.id, 'fleet', f.name + ' has no working colony modules.', { sys: f.sys }); return; }
+  const sh = S.ships[shId]; const d = D(S, sh);
+  const colonists = d.stats.colonists * alive(S, sh, 'colony') / d.comps.colony;
+  let c = colonyAt(S, bodyId);
+  if (c && c.emp !== e.id) { ev(S, e.id, 'fleet', b.name + ' is already held by ' + S.empires[c.emp].name + '.', { sys: f.sys }); return; }
+  const cap = habCap(S, b, e);
+  if (!c) {
+    c = mkColony(S, e, b, cap > 0 ? colonists : 0);
+    ev(S, e.id, 'colony', (cap > 0 ? 'Colony founded on ' + b.name + ' with ' + colonists.toFixed(1) + 'M settlers.' : 'Outpost established on ' + b.name + '. Build automated mines or infrastructure there.'), { sys: b.sys, interrupt: false });
+  } else { c.pop += cap > 0 || c.inst.infra ? colonists : 0; ev(S, e.id, 'colony', colonists.toFixed(1) + 'M settlers joined ' + c.name + '.', { sys: b.sys }); }
+  if (b.ruins && !b.ruinsTaken) checkRuins(S, e, b);
+  destroyShip(S, sh, null, true);
+}
+
+function orbitContested(S, bodyId, empId) {
+  const b = S.bodies[bodyId]; const p = bodyPos(S, b);
+  for (const g of enemyFleetsIn(S, empId, b.sys, false)) if (fleetArmed(S, g) && dist(g.x, g.y, p[0], p[1]) < 1.5e6) return g;
+  return null;
+}
+function doInvade(S, f, bodyId) {
+  const e = S.empires[f.emp]; const c = colonyAt(S, bodyId);
+  if (!c || c.emp === e.id) return 'done';
+  const troops = fleetTroops(S, f);
+  if (troops <= 0) { ev(S, e.id, 'fleet', f.name + ' has no troops to land.', { sys: f.sys }); return 'done'; }
+  const block = orbitContested(S, bodyId, e.id);
+  if (block) { if (!f._warned) { ev(S, e.id, 'fleet', f.name + ' is holding: orbit of ' + c.name + ' is defended by ' + block.name + '.', { sys: f.sys }); f._warned = 1; } return 'wait'; }
+  const g = garrison(S, c); const loser = S.empires[c.emp];
+  for (const id of f.ships) S.ships[id].troops = 0;
+  if (troops > g) {
+    const wasHome = c.isHome;
+    ev(S, loser.id, 'colony', c.name + ' has fallen to ' + e.name + ' ground forces!', { sys: c.sys, interrupt: true });
+    ev(S, e.id, 'colony', 'Our troops captured ' + c.name + ' (' + troops.toFixed(0) + ' vs ' + g.toFixed(0) + ' defenders).', { sys: c.sys, interrupt: true });
+    c.emp = e.id; c.gdmg = 0; c.isHome = false; c.pop *= 0.85;
+    loser.queue = loser.queue.filter(it => it.col !== c.id); loser.shipQueue = loser.shipQueue.filter(it => it.col !== c.id);
+    for (const fid in S.fleets) { const s = S.fleets[fid]; if (s.emp === loser.id && s.orbit === c.body && isStationFleet(S, s)) for (const sid of s.ships.slice()) destroyShip(S, S.ships[sid], null, true); }
+    if (wasHome) checkVictory(S, loser);
+  } else {
+    c.gdmg += troops * 0.7;
+    ev(S, e.id, 'colony', 'Invasion of ' + c.name + ' repulsed: ' + troops.toFixed(0) + ' troops vs ' + g.toFixed(0) + ' defenders.', { sys: c.sys, interrupt: true });
+    ev(S, loser.id, 'colony', 'Garrison on ' + c.name + ' threw back an enemy landing.', { sys: c.sys, interrupt: true });
+  }
+  return 'done';
+}
+function checkVictory(S, loser) {
+  if (S.over) return;
+  if (loser.id === RIVAL) S.over = { win: true, msg: 'The ' + loser.name + ' homeworld has fallen. The stars are yours.' };
+  if (loser.id === PLAYER) S.over = { win: false, msg: 'Earth has fallen to the ' + S.empires[RIVAL].name + '.' };
+  if (S.over) ev(S, PLAYER, 'over', S.over.msg, { interrupt: true });
+}
+
+function checkRuins(S, e, b) {
+  if (!b.ruins || b.ruinsTaken) return false;
+  if (enemyFleetsIn(S, e.id, b.sys, false).some(g => S.empires[g.emp].monster)) return false;
+  b.ruinsTaken = true;
+  const lines = TECH_ORDER.filter(l => e.tech[l] < TECH_MAX);
+  const l = pick(S, lines); if (l) { e.tech[l]++; e.rprog[l] = 0; }
+  const k = pick(S, MIN); e.stock[k] += 3000; e.stock.exotics += 1000;
+  ev(S, e.id, 'ruins', 'Precursor ruins on ' + b.name + ' excavated! Recovered data advanced ' + (l ? TECHS[l].name + ' to level ' + e.tech[l] : 'nothing') + ', plus 3,000 ' + MIN_NAMES[k] + ' and 1,000 Exotics.', { sys: b.sys, interrupt: true });
+  return true;
+}
+
+function dailyRuins(S) {
+  for (const bid in S.bodies) {
+    const b = S.bodies[bid]; if (!b.ruins || b.ruinsTaken) continue;
+    const p = bodyPos(S, b);
+    for (const fid in S.fleets) {
+      const f = S.fleets[fid]; const e = S.empires[f.emp]; if (e.monster || f.sys !== b.sys) continue;
+      if (dist(f.x, f.y, p[0], p[1]) > 1e6) continue;
+      if (!f.ships.some(id => alive(S, S.ships[id], 'survey') > 0)) continue;
+      if (checkRuins(S, e, b)) break;
+    }
+  }
+}
+
+/* ---------- Survey ---------- */
+function dailySurvey(S) {
+  for (const fid in S.fleets) {
+    const f = S.fleets[fid]; const o = f.orders[0]; if (!o || o.type !== 'survey') continue;
+    const e = S.empires[f.emp]; const k = e.known[f.sys] || (e.known[f.sys] = { surveyed: false, progress: 0 });
+    if (k.surveyed) continue;
+    let pts = 0; for (const id of f.ships) { const sh = S.ships[id]; const d = D(S, sh); if (d.comps.survey) pts += d.stats.survey * alive(S, sh, 'survey') / d.comps.survey; }
+    if (!pts) { f.orders.shift(); ev(S, e.id, 'fleet', f.name + ' has no survey suite.', { sys: f.sys }); continue; }
+    const sys = S.systems[f.sys]; const need = 20 + 4 * sys.bodies.length;
+    k.progress += pts / need;
+    if (k.progress >= 1) {
+      k.surveyed = true; k.progress = 1;
+      for (const j of sys.jps) e.jpKnown[j] = 1;
+      for (const b of sys.bodies) S.bodies[b].surveyed[e.id] = 1;
+      const best = sys.bodies.map(b => S.bodies[b]).filter(b => b.hab > 0).sort((a, b) => b.hab - a.hab)[0];
+      ev(S, e.id, 'survey', 'Survey of ' + sys.name + ' complete: ' + sys.bodies.length + ' bodies, ' + sys.jps.length + ' jump point' + (sys.jps.length === 1 ? '' : 's') + '.' + (best ? ' ' + best.name + ' is habitable (' + Math.round(best.hab * 100) + '%).' : ''), { sys: sys.id, fleet: f.id });
+      for (const b of sys.bodies) { const bb = S.bodies[b]; if (bb.ruins && !bb.ruinsTaken) { if (!checkRuins(S, e, bb)) ev(S, e.id, 'ruins', 'Precursor ruins detected on ' + bb.name + '. Destroy the guardians, then bring a survey ship to ' + bb.name + ' to excavate.', { sys: sys.id }); } }
+      f.orders.shift();
+    }
+  }
+}
+
+/* ---------- Combat ---------- */
+function destroyShip(S, sh, killerEmp, quiet) {
+  const f = S.fleets[sh.fleet]; const e = S.empires[sh.emp];
+  if (f) { f.ships = f.ships.filter(id => id !== sh.id); if (!f.ships.length) delete S.fleets[f.id]; }
+  delete S.ships[sh.id];
+  if (!quiet) {
+    e.stats.lost++; if (killerEmp != null) S.empires[killerEmp].stats.killed++;
+    const sysName = f ? S.systems[f.sys].name : '';
+    ev(S, e.id, 'loss', sh.name + ' destroyed in ' + sysName + '.', { sys: f && f.sys, interrupt: e.isPlayer, x: f && f.x, y: f && f.y });
+    if (killerEmp != null) ev(S, killerEmp, 'kill', S.empires[e.id].name + ' ship ' + sh.name + ' destroyed in ' + sysName + '.', { sys: f && f.sys, x: f && f.x, y: f && f.y });
+    if (f) S.fx.push({ k: 'boom', sys: f.sys, x: f.x, y: f.y, t: S.time, life: 60 });
+  }
+}
+function applyDamage(S, sh, dmg, killerEmp) {
+  const d = D(S, sh); const st = d.stats;
+  if (sh.shield > 0) { const a = Math.min(sh.shield, dmg); sh.shield -= a; dmg -= a; }
+  if (dmg <= 0) return false;
+  let internal = 0;
+  if (sh.armor > 0) {
+    const leak = dmg * 0.6 * (1 - sh.armor / (st.armor || 1)) * 0.5;
+    const a = Math.min(sh.armor, dmg - leak); sh.armor -= a; internal = dmg - a;
+  } else internal = dmg;
+  if (internal <= 0) return false;
+  sh.structure -= internal;
+  let rolls = Math.ceil(internal / 6);
+  while (rolls-- > 0) {
+    if (!chance(S, 0.55)) continue;
+    let tot = 0; const pool = [];
+    for (const k of COMP_ORDER) { const n = alive(S, sh, k); if (n && k !== 'armor') { pool.push([k, n * COMP[k].mass]); tot += n * COMP[k].mass; } }
+    if (!tot) break;
+    let r = rnd(S) * tot; for (const [k, w] of pool) { r -= w; if (r <= 0) { sh.lost[k] = (sh.lost[k] || 0) + 1; break; } }
+  }
+  if (alive(S, sh, 'shield') === 0) sh.shield = 0;
+  if (sh.structure <= 0) { destroyShip(S, sh, killerEmp); return true; }
+  return false;
+}
+
+function combatTargets(S, f) {
+  // enemy fleets detected, ordered: explicit target first, then by distance
+  const list = enemyFleetsIn(S, f.emp, f.sys, true);
+  const o = f.orders[0]; const pri = o && o.type === 'attack' ? o.fleet : null;
+  list.sort((a, b) => (a.id === pri ? -1 : b.id === pri ? 1 : 0) || dist(f.x, f.y, a.x, a.y) - dist(f.x, f.y, b.x, b.y));
+  return list;
+}
+function pickShip(S, g, f) {
+  if (f._focus && S.ships[f._focus] && S.ships[f._focus].fleet === g.id) return S.ships[f._focus];
+  const ids = g.ships; if (!ids.length) return null;
+  // prefer armed ships
+  const armed = ids.filter(id => shipArmed(S, S.ships[id]));
+  const id = pick(S, armed.length ? armed : ids); f._focus = id; return S.ships[id];
+}
+function stepCombat(S, dt) {
+  const fleetsBySys = {};
+  for (const id in S.fleets) { const f = S.fleets[id]; (fleetsBySys[f.sys] = fleetsBySys[f.sys] || []).push(f); }
+  for (const sys in fleetsBySys) {
+    const fl = fleetsBySys[sys]; const emps = new Set(fl.map(f => f.emp)); if (emps.size < 2) continue;
+    for (const f of fl) {
+      if (!S.fleets[f.id] || !f.ships.length) continue;
+      const targets = combatTargets(S, f); if (!targets.length) continue;
+      for (const sid of f.ships.slice()) {
+        const sh = S.ships[sid]; if (!sh) continue; const d = D(S, sh); const per = d.stats.per;
+        for (const w of WEAPONS) {
+          const cds = sh.cd[w]; if (!cds) continue;
+          const n = alive(S, sh, w);
+          for (let i = 0; i < cds.length; i++) {
+            cds[i] -= dt;
+            if (i >= n) { cds[i] = Math.max(cds[i], 0); continue; }
+            let guard = 0;
+            while (cds[i] <= 0 && guard++ < 8) {
+              const p = per[w];
+              if (w === 'launcher' && sh.ammo <= 0) { cds[i] = 0; break; }
+              const g = targets.find(t => S.fleets[t.id] && t.ships.length && dist(f.x, f.y, t.x, t.y) <= p.range);
+              if (!g) { cds[i] = Math.max(cds[i], 0); break; }
+              cds[i] += p.reload;
+              const r = dist(f.x, f.y, g.x, g.y);
+              if (w === 'launcher') {
+                sh.ammo--; const tg = pickShip(S, g, f); if (!tg) break;
+                const m = { id: nid(S), emp: f.emp, sys: f.sys, x: f.x, y: f.y, tgt: tg.id, tf: g.id, speed: p.speed, dmg: p.dmg, fuel: p.range * 1.1 };
+                S.missiles[m.id] = m;
+              } else {
+                const tg = pickShip(S, g, f); if (!tg) break;
+                const tsp = g.moving ? fleetSpeed(S, g) : 0;
+                const spf = tsp > 0 ? clamp(d.stats.fc / tsp, 0.3, 1) : 1;
+                let hits = 0;
+                for (let s = 0; s < p.shots; s++) {
+                  const ph = p.acc * (1 - 0.5 * r / p.range) * spf;
+                  if (chance(S, ph)) { hits++; const dmg = w === 'laser' ? p.dmg * (1 - 0.6 * r / p.range) : p.dmg; if (applyDamage(S, tg, dmg, f.emp)) { sh.kills++; f._focus = null; break; } }
+                }
+                if (S.fx.length < 400) S.fx.push({ k: w, sys: f.sys, x: f.x, y: f.y, tx: g.x, ty: g.y, t: S.time, life: 3, hit: hits > 0, emp: f.emp });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  // missiles
+  const arrivals = {};
+  for (const mid in S.missiles) {
+    const m = S.missiles[mid];
+    let tf = S.fleets[m.tf];
+    if (!tf || !tf.ships.length || tf.sys !== m.sys) {
+      // retarget nearest enemy fleet
+      let best = null, bd = 3e6;
+      for (const g of enemyFleetsIn(S, m.emp, m.sys, true)) { const dd = dist(m.x, m.y, g.x, g.y); if (dd < bd) { bd = dd; best = g; } }
+      if (!best) { delete S.missiles[mid]; continue; }
+      tf = best; m.tf = best.id; m.tgt = best.ships[0];
+    }
+    const d = dist(m.x, m.y, tf.x, tf.y); const step = m.speed * dt;
+    if (step >= d) { m.x = tf.x; m.y = tf.y; (arrivals[tf.id] = arrivals[tf.id] || []).push(m); }
+    else { m.x += (tf.x - m.x) / d * step; m.y += (tf.y - m.y) / d * step; m.fuel -= step; if (m.fuel <= 0) delete S.missiles[mid]; }
+  }
+  for (const fid in arrivals) {
+    const f = S.fleets[fid]; const ms = arrivals[fid];
+    // point defense shots for this step
+    const pdList = [];
+    if (f) for (const id of f.ships) { const sh = S.ships[id]; const n = alive(S, sh, 'pd'); if (n) { sh.pdCharge = Math.min(sh.pdCharge + n * 0.2 * dt, n * 3); pdList.push(sh); } }
+    for (const m of ms) {
+      delete S.missiles[m.id];
+      if (!S.fleets[fid] || !f.ships.length) continue;
+      let killed = false;
+      for (const sh of pdList) { while (sh.pdCharge >= 1 && !killed) { sh.pdCharge -= 1; if (chance(S, D(S, sh).stats.pdChance)) killed = true; } if (killed) break; }
+      if (S.fx.length < 400) S.fx.push({ k: killed ? 'pd' : 'mhit', sys: f.sys, x: f.x, y: f.y, t: S.time, life: 4 });
+      if (killed) continue;
+      const tsp = f.moving ? fleetSpeed(S, f) : 0;
+      if (!chance(S, clamp(0.95 - 0.5 * tsp / m.speed, 0.3, 0.95))) continue;
+      let tg = S.ships[m.tgt]; if (!tg || tg.fleet !== f.id) tg = S.ships[pick(S, f.ships)];
+      if (tg) applyDamage(S, tg, m.dmg, m.emp);
+    }
+  }
+  // shields regenerate
+  for (const id in S.ships) { const sh = S.ships[id]; const st = D(S, sh).stats; if (st.shield && sh.shield < st.shield) sh.shield = Math.min(st.shield, sh.shield + st.regen * dt * alive(S, sh, 'shield') / D(S, sh).comps.shield); }
+  // expire fx
+  S.fx = S.fx.filter(x => S.time - x.t < x.life);
+}
+
+/* Is combat happening? 0 = none, 1 = only AI/monsters, 2 = player involved. Also returns a safe step for approach. */
+function combatState(S) {
+  let state = 0, safe = Infinity;
+  for (const mid in S.missiles) { const m = S.missiles[mid]; const tf = S.fleets[m.tf]; state = Math.max(state, (m.emp === PLAYER || (tf && tf.emp === PLAYER)) ? 2 : 1); }
+  const bySys = {};
+  for (const id in S.fleets) { const f = S.fleets[id]; if (f.ships.length) (bySys[f.sys] = bySys[f.sys] || []).push(f); }
+  for (const sys in bySys) {
+    const fl = bySys[sys]; if (fl.length < 2) continue;
+    const info = fl.map(f => ({ f, armed: fleetArmed(S, f), r: fleetRanges(S, f).max, sp: f.moving ? fleetSpeed(S, f) : 0 }));
+    for (let i = 0; i < info.length; i++) for (let j = i + 1; j < info.length; j++) {
+      const a = info[i], b = info[j]; if (a.f.emp === b.f.emp) continue; if (!a.armed && !b.armed) continue;
+      const d = dist(a.f.x, a.f.y, b.f.x, b.f.y);
+      const canA = a.armed && d <= a.r * 1.05 + 2e5 && detected(S, a.f.emp, b.f);
+      const canB = b.armed && d <= b.r * 1.05 + 2e5 && detected(S, b.f.emp, a.f);
+      if (canA || canB) state = Math.max(state, (a.f.emp === PLAYER || b.f.emp === PLAYER) ? 2 : 1);
+      else { const thr = Math.max(a.armed ? a.r : 0, b.armed ? b.r : 0) + 2e5; const cs = a.sp + b.sp; if (cs > 0) safe = Math.min(safe, Math.max(0, d - thr) / cs); }
+    }
+  }
+  return { state, safe: Math.max(5, safe) };
+}
+
+/* ---------- AI ---------- */
+function aiDesigns(S, e) {
+  const sum = TECH_ORDER.reduce((s, k) => s + e.tech[k], 0);
+  if (e.ai.techSum === sum) return; e.ai.techSum = sum;
+  for (const role of Object.keys(TEMPLATES)) {
+    const old = S.designs[e.roleDesign[role]];
+    const comps = templateComps(e, role);
+    const mk = Math.floor(sum / 3) + 1;
+    const d = mkDesign(S, e, e.dn[role] + (mk > 1 ? ' ' + ROMAN[Math.min(5, mk - 1)] : ''), role, comps);
+    if (old) old.obsolete = true; e.roleDesign[role] = d.id;
+  }
+}
+function aiResearch(S, e) {
+  const pri = ['propulsion', 'missiles', 'armor', 'industry', 'lasers', 'sensors', 'mining', 'computing', 'pointdef', 'shields', 'shipbuilding', 'biology', 'kinetics', 'ground'];
+  while (e.research.length < 2) {
+    let best = null, bv = Infinity;
+    pri.forEach((l, i) => { if (e.tech[l] >= TECH_MAX || e.research.includes(l)) return; const v = e.tech[l] * 3 + i * 0.4; if (v < bv) { bv = v; best = l; } });
+    if (!best) break; e.research.push(best);
+  }
+}
+function countRole(S, e, role) {
+  let n = 0; for (const id in S.ships) { const sh = S.ships[id]; if (sh.emp === e.id && D(S, sh).role === role) n++; }
+  for (const it of e.shipQueue) if (S.designs[it.design].role === role) n++;
+  return n;
+}
+function aiTargets(S, e) {
+  // best colonisation targets among surveyed bodies
+  const taken = new Set(Object.values(S.colonies).map(c => c.body));
+  const out = [];
+  for (const sid in e.known) {
+    if (!e.known[sid].surveyed || (e.ai.avoid && e.ai.avoid[sid])) continue;
+    for (const bid of S.systems[sid].bodies) {
+      const b = S.bodies[bid]; if (taken.has(b.id) || b.type === 'gas') continue;
+      const cap = habCap(S, b, e); let v = cap > 5 ? cap : 0;
+      let minv = 0; for (const k of MIN) if (b.min[k]) minv += b.min[k][0] * b.min[k][1] * (k === 'exotics' ? 3 : 1);
+      v += minv / 2000;
+      if (v > 3) out.push({ b, v: v / (1 + (findPath(S, e, S.empires[e.id].homeSys, b.sys) || [1, 1, 1, 1, 1, 1]).length) });
+    }
+  }
+  return out.sort((a, b) => b.v - a.v);
+}
+function autoSurvey(S, e, f, avoid) {
+  const myFleets = Object.values(S.fleets).filter(g => g.emp === e.id);
+  const k = e.known[f.sys];
+  if (k && !k.surveyed && !avoid[f.sys]) { f.orders = [{ type: 'survey' }]; return 'survey'; }
+  const claimed = new Set(myFleets.filter(g => g !== f).flatMap(g => g.orders.filter(o => o.type === 'jump').map(o => o.jp).concat(g._target ? [g._target] : [])));
+  const here = S.systems[f.sys].jps.filter(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
+  if (here.length && !avoid[f.sys]) { f.orders = [{ type: 'jump', jp: here[0] }]; f._target = here[0]; return 'jump'; }
+  let best = null, bl = Infinity;
+  for (const sid in e.known) {
+    if (avoid[sid]) continue;
+    const needs = !e.known[sid].surveyed || S.systems[sid].jps.some(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
+    if (!needs) continue; const p = findPath(S, e, f.sys, +sid); if (p && p.length < bl && p.every(j => !avoid[S.jps[S.jps[j].dest].sys])) { bl = p.length; best = +sid; }
+  }
+  if (best != null && best !== f.sys) { orderGoto(S, f, best, null); return 'move'; }
+  const home = S.bodies[e.home];
+  if (f.sys !== e.homeSys || avoid[f.sys]) { orderGoto(S, f, e.homeSys, { type: 'body', body: home.id }); return 'home'; }
+  return 'done';
+}
+function playerAutomation(S, e) {
+  const avoid = {};
+  for (const id in e.contacts) { const c = e.contacts[id]; if (S.time - c.t < 120 * DAY && (c.str || 0) > 0) avoid[c.sys] = 1; }
+  for (const cid in S.colonies) if (S.colonies[cid].emp === e.id) delete avoid[S.colonies[cid].sys];
+  for (const fid in S.fleets) {
+    const f = S.fleets[fid]; if (f.emp !== e.id || !f.autoSurvey || f.orders.length) continue;
+    if (!f.ships.some(id => alive(S, S.ships[id], 'survey') > 0)) { f.autoSurvey = false; continue; }
+    const r = autoSurvey(S, e, f, avoid);
+    if (r === 'done') { f.autoSurvey = false; ev(S, e.id, 'fleet', f.name + ' has nothing left to explore and returned home.', { sys: f.sys, fleet: f.id }); }
+  }
+}
+function aiDropsNeeded(S, e) {
+  const d = S.designs[e.roleDesign.dropship]; const per = d ? d.stats.troops : 30;
+  let g = 0; const c = e.ai.op && S.colonies[e.ai.op.col];
+  if (c && c.emp !== e.id) g = garrison(S, c);
+  else for (const id in e.knownCol) { const k = S.colonies[id]; if (k && k.emp !== e.id) g = Math.max(g, Math.min(garrison(S, k), 150)); }
+  return Math.min(10, Math.max(2, Math.ceil(g * 1.3 / per)));
+}
+function aiThink(S, e) {
+  const ai = e.ai; ai.avoid = ai.avoid || {};
+  aiResearch(S, e); aiDesigns(S, e);
+  const cols = Object.values(S.colonies).filter(c => c.emp === e.id);
+  const home = cols.find(c => c.isHome) || cols.sort((a, b) => b.pop - a.pop)[0];
+  if (!home) return;
+  const years = S.time / YEAR;
+  // installations
+  if (e.queue.length < 4) {
+    for (const c of cols) {
+      if (e.queue.length >= 4) break;
+      if (e.queue.some(it => it.col === c.id)) continue;
+      const spare = c.pop * 0.5 - colonyReq(c);
+      const b = S.bodies[c.body]; const hasMin = MIN.some(k => b.min[k] && b.min[k][0] > 500);
+      let inst = null;
+      if (spare > 4) { const r = rnd(S); inst = r < 0.45 ? 'factory' : r < 0.75 ? 'mine' : 'lab'; if (!hasMin && inst === 'mine') inst = 'factory'; if (c === home && c.inst.shipyard < 3 + Math.floor(years / 6)) inst = 'shipyard'; }
+      else if (habCap(S, b, e) < 5 && c.inst.infra < 30 && c.pop >= colonyCap(S, c) * 0.8) inst = 'infra';
+      else if (hasMin && c.inst.automine < 12) inst = 'automine';
+      if (inst) e.queue.push({ id: nid(S), kind: 'inst', inst, col: c.id, qty: inst === 'infra' ? 4 : 2, progress: 0 });
+    }
+    const stations = Object.values(S.fleets).filter(f => f.emp === e.id && f.orbit === home.body && isStationFleet(S, f)).reduce((s, f) => s + f.ships.length, 0);
+    if (stations < 2 + Math.floor(years / 4) && !e.queue.some(it => it.kind === 'station')) e.queue.push({ id: nid(S), kind: 'station', design: e.roleDesign.station, col: home.id, qty: 1, progress: 0 });
+  }
+  // ships
+  const yards = cols.filter(c => c.inst.shipyard > 0);
+  for (const y of yards) {
+    const queued = e.shipQueue.filter(it => it.col === y.id).length;
+    if (queued >= y.inst.shipyard + 1) continue;
+    const unsurveyed = Object.keys(e.known).some(s => !e.known[s].surveyed && !ai.avoid[s]) || Object.keys(e.jpKnown).some(j => !e.jpExplored[j]);
+    let role;
+    if (unsurveyed && countRole(S, e, 'surveyor') < 2) role = 'surveyor';
+    else if (countRole(S, e, 'colonizer') < 1 && aiTargets(S, e).length && cols.length < 8) role = 'colonizer';
+    else if (countRole(S, e, 'dropship') < aiDropsNeeded(S, e) && countRole(S, e, 'frigate') + countRole(S, e, 'missile') + countRole(S, e, 'cruiser') >= 6) role = 'dropship';
+    else { const r = rnd(S); role = r < 0.35 ? 'missile' : r < 0.65 ? 'frigate' : 'cruiser'; }
+    e.shipQueue.push({ id: nid(S), design: e.roleDesign[role], col: y.id, progress: 0 });
+  }
+  // fleets
+  const myFleets = Object.values(S.fleets).filter(f => f.emp === e.id);
+  for (const f of myFleets) {
+    if (f.orders.length) continue;
+    const roles = f.ships.map(id => D(S, S.ships[id]).role);
+    if (roles.includes('surveyor')) { autoSurvey(S, e, f, ai.avoid); continue; }
+    if (roles.includes('colonizer')) {
+      const t = aiTargets(S, e).find(t => !myFleets.some(g => g.orders.some(o => o.type === 'colonize' && o.body === t.b.id)));
+      if (t) orderGoto(S, f, t.b.sys, { type: 'colonize', body: t.b.id });
+      continue;
+    }
+  }
+  // military
+  const war = myFleets.filter(f => !isStationFleet(S, f) && fleetArmed(S, f) && !f.ships.some(id => ['surveyor', 'colonizer', 'dropship'].includes(D(S, S.ships[id]).role)));
+  let main = S.fleets[ai.main];
+  if (!main) { main = war.find(f => f.sys === e.homeSys) || war[0]; if (main) { ai.main = main.id; main.name = 'Grand Armada'; main.newcon = false; } }
+  if (!main) return;
+  if (!ai.baseStr) ai.baseStr = Object.values(S.fleets).filter(f => f.emp === e.id && fleetArmed(S, f)).reduce((s, f) => s + fleetStrength(S, f), 0);
+  const homeP = bodyPos(S, S.bodies[home.body]);
+  // merge idle warships at home into main
+  for (const f of war) {
+    if (f === main || f.orders.length) continue;
+    if (f.sys === main.sys && dist(f.x, f.y, main.x, main.y) < 3e5) { for (const id of f.ships) { S.ships[id].fleet = main.id; main.ships.push(id); } f.ships = []; delete S.fleets[f.id]; }
+    else if (!main.orders.length && main.sys === e.homeSys) orderGoto(S, f, main.sys, { type: 'body', body: home.body });
+  }
+  const drops = myFleets.filter(f => f.ships.some(id => D(S, S.ships[id]).role === 'dropship'));
+  // threats to own colonies
+  let threat = null;
+  for (const c of cols) for (const g of enemyFleetsIn(S, e.id, c.sys, true)) if (fleetArmed(S, g) && !S.empires[g.emp].monster) { threat = g; break; }
+  const myStr = fleetStrength(S, main);
+  if (ai.op && (myStr < ai.op.str0 * 0.4 || main.ships.length < 2)) {
+    ai.op = null; orderGoto(S, main, e.homeSys, { type: 'body', body: home.body });
+    ev(S, e.id, 'ai', 'Armada retreating.', {});
+    for (const d of drops) orderGoto(S, d, e.homeSys, { type: 'body', body: home.body });
+    return;
+  }
+  if (threat && !ai.op && (!main.orders.length || main.orders[0].type !== 'attack')) {
+    if (threat.sys === main.sys) main.orders = [{ type: 'attack', fleet: threat.id }]; else orderGoto(S, main, threat.sys, { type: 'attack', fleet: threat.id });
+    return;
+  }
+  if (!ai.op && main.orders.length === 0 && main.sys === e.homeSys) {
+    // choose an offensive target: known enemy colony
+    const targets = Object.keys(e.knownCol).map(id => S.colonies[id]).filter(c => c && c.emp === PLAYER);
+    const grace = { easy: 9, normal: 6, hard: 3.5 }[S.settings.difficulty] || 4;
+    const need = 8 + 2 * (ai.ops || 0);
+    if (targets.length && main.ships.length >= need && years >= grace) {
+      const defOf = c => { let s = 0; for (const id in e.contacts) { const k = e.contacts[id]; if (k.sys === c.sys && k.emp === c.emp && S.time - k.t < 200 * DAY) s += k.str || 0; } if (s === 0) s = c.isHome ? (ai.baseStr || 300) * (1 + 0.12 * years) : 0; return s; };
+      const tc = targets.map(c => ({ c, p: findPath(S, e, main.sys, c.sys), def: defOf(c) })).filter(x => x.p && myStr > x.def * 1.4).sort((a, b) => (a.c.isHome - b.c.isHome) || a.p.length - b.p.length || b.c.pop - a.c.pop)[0];
+      if (tc) {
+        ai.op = { col: tc.c.id, sys: tc.c.sys, str0: myStr, t: S.time }; ai.ops = (ai.ops || 0) + 1;
+        orderGoto(S, main, tc.c.sys, { type: 'body', body: tc.c.body });
+        main.stance = rnd(S) < 0.5 ? 'standoff' : 'engage';
+        ev(S, e.id, 'ai', 'Armada launching offensive against ' + tc.c.name, {});
+        if (Object.values(S.empires[PLAYER].contacts).some(k => k.emp === e.id) || Object.keys(S.empires[PLAYER].knownCol).some(id => S.colonies[id] && S.colonies[id].emp === e.id))
+          ev(S, PLAYER, 'contact', 'Intelligence: a ' + e.name + ' armada of ' + main.ships.length + ' ships is on the move. Its likely target is ' + tc.c.name + '.', { interrupt: true, sys: tc.c.sys });
+      }
+    }
+  }
+  if (ai.op) {
+    const c = S.colonies[ai.op.col];
+    if (!c || c.emp === e.id) { ai.op = null; orderGoto(S, main, e.homeSys, { type: 'body', body: home.body }); return; }
+    if (main.sys === c.sys) {
+      if (!main.orders.length) {
+        const defenders = enemyFleetsIn(S, e.id, c.sys, true).filter(g => fleetArmed(S, g));
+        if (defenders.length) { defenders.sort((a, b) => dist(main.x, main.y, a.x, a.y) - dist(main.x, main.y, b.x, b.y)); main.orders = [{ type: 'attack', fleet: defenders[0].id }]; }
+        else if (!orbitContested(S, c.body, e.id)) {
+          const tot = drops.reduce((s, d) => s + fleetTroops(S, d), 0);
+          if (tot > garrison(S, c) * 1.15) { for (const d of drops) if (!d.orders.length && fleetTroops(S, d) > 0) orderGoto(S, d, c.sys, { type: 'invade', body: c.body }); }
+          if (S.time - ai.op.t > 400 * DAY) { ai.op = null; orderGoto(S, main, e.homeSys, { type: 'body', body: home.body }); }
+        }
+      }
+    }
+  }
+}
+
+function monsterThink(S, e) { /* sentinels are handled by auto-engage + leash */ }
+
+/* ---------- Main step ---------- */
+function step(S, dt) {
+  S.time += dt;
+  stepFleets(S, dt);
+  updateDetection(S);
+  stepCombat(S, dt);
+  const day = Math.floor(S.time / DAY);
+  while (S.day < day) {
+    S.day++;
+    computeRates(S);
+    for (const e of S.empires) { if (e.monster) continue; dailyEconomy(S, e); dailyMaintenance(S, e); }
+    dailySurvey(S);
+    dailyRuins(S);
+    for (const e of S.empires) if (e.ai && S.day % 3 === 0) aiThink(S, e);
+    playerAutomation(S, S.empires[PLAYER]);
+    if (!S.over && !Object.values(S.colonies).some(c => c.emp === RIVAL)) { S.over = { win: true, msg: 'The ' + S.empires[RIVAL].name + ' has no worlds left. Victory.' }; ev(S, PLAYER, 'over', S.over.msg, { interrupt: true }); }
+  }
+}
+function advance(S, secs, opts) {
+  opts = opts || {}; let rem = secs; let steps = 0;
+  while (rem > 1e-6) {
+    const cs = combatState(S);
+    let dt = cs.state === 2 ? 5 : cs.state === 1 ? 20 : Math.min(HOUR, cs.safe);
+    if (opts.maxDt) dt = Math.min(dt, opts.maxDt);
+    dt = Math.min(dt, rem);
+    step(S, dt); rem -= dt; steps++;
+    if (opts.stopOnInterrupt && S.interrupt) break;
+    if (opts.maxSteps && steps >= opts.maxSteps) break;
+  }
+  return secs - rem;
+}
+
+/* ---------- Player commands ---------- */
+const cmd = {
+  queueInst(S, empId, colId, inst, qty) { const e = S.empires[empId]; e.queue.push({ id: nid(S), kind: 'inst', inst, col: colId, qty: qty || 1, progress: 0 }); },
+  queueStation(S, empId, colId, designId, qty) { const e = S.empires[empId]; e.queue.push({ id: nid(S), kind: 'station', design: designId, col: colId, qty: qty || 1, progress: 0 }); },
+  queueShip(S, empId, colId, designId, qty) { const e = S.empires[empId]; for (let i = 0; i < (qty || 1); i++) e.shipQueue.push({ id: nid(S), design: designId, col: colId, progress: 0 }); },
+  moveQueue(S, empId, list, id, dir) { const e = S.empires[empId]; const q = e[list]; const i = q.findIndex(x => x.id === id); const j = i + dir; if (i < 0 || j < 0 || j >= q.length) return; [q[i], q[j]] = [q[j], q[i]]; },
+  removeQueue(S, empId, list, id) {
+    const e = S.empires[empId]; const q = e[list]; const it = q.find(x => x.id === id); if (!it) return;
+    if (it.started) { const cost = list === 'queue' ? (it.kind === 'inst' ? INST[it.inst].cost : S.designs[it.design].stats.cost) : S.designs[it.design].stats.cost; addCost(e.stock, cost, 0.8); }
+    e[list] = q.filter(x => x.id !== id);
+  },
+  research(S, empId, line, front) { const e = S.empires[empId]; e.research = e.research.filter(l => l !== line); if (front) e.research.unshift(line); else e.research.push(line); },
+  unresearch(S, empId, line) { const e = S.empires[empId]; e.research = e.research.filter(l => l !== line); },
+  design(S, empId, name, comps) { const e = S.empires[empId]; const role = comps.colony ? 'colonizer' : comps.survey ? 'surveyor' : comps.troops ? 'dropship' : !comps.engine ? 'station' : 'custom'; return mkDesign(S, e, name, role, comps); },
+  obsolete(S, designId, v) { S.designs[designId].obsolete = v; },
+  orders(S, fleetId, orders, append) { const f = S.fleets[fleetId]; if (!f) return; f.newcon = false; f._warned = 0; if (append) f.orders.push(...orders); else f.orders = orders; },
+  gotoSys(S, fleetId, sysId, final, append) { const f = S.fleets[fleetId]; if (!f) return false; f.newcon = false; return orderGoto(S, f, sysId, final, append); },
+  clearOrders(S, fleetId) { const f = S.fleets[fleetId]; if (f) f.orders = []; },
+  stance(S, fleetId, st) { const f = S.fleets[fleetId]; if (f) f.stance = st; },
+  auto(S, fleetId, v) { const f = S.fleets[fleetId]; if (f) f.auto = v; },
+  autoSurvey(S, fleetId, v) { const f = S.fleets[fleetId]; if (f) { f.autoSurvey = v; if (v) f.orders = []; } },
+  rename(S, fleetId, name) { const f = S.fleets[fleetId]; if (f) f.name = name; },
+  split(S, fleetId, shipIds) {
+    const f = S.fleets[fleetId]; if (!f || !shipIds.length || shipIds.length >= f.ships.length) return null;
+    const e = S.empires[f.emp];
+    const g = mkFleet(S, e, f.name + ' (detached)', f.sys, f.x, f.y, { orbit: f.orbit, stance: f.stance, auto: f.auto });
+    for (const id of shipIds) { f.ships = f.ships.filter(x => x !== id); S.ships[id].fleet = g.id; g.ships.push(id); }
+    return g;
+  },
+  merge(S, intoId, fromId) {
+    const a = S.fleets[intoId], b = S.fleets[fromId]; if (!a || !b || a === b || a.sys !== b.sys || dist(a.x, a.y, b.x, b.y) > 5e5) return false;
+    for (const id of b.ships) { S.ships[id].fleet = a.id; a.ships.push(id); } b.ships = []; delete S.fleets[b.id]; a.newcon = false; return true;
+  },
+};
+
+/* ---------- Save / load ---------- */
+function serialize(S) { const c = Object.assign({}, S); delete c._pc; delete c._fresh; return JSON.stringify(c); }
+function deserialize(str) { const S = JSON.parse(str); S._pc = null; return S; }
+
+const api = {
+  AU, DAY, YEAR, HOUR, MIN, MIN_NAMES, PLAYER, RIVAL, SENTINEL,
+  TECHS, TECH_ORDER, TECH_MAX, techCost, COMP, COMP_ORDER, WEAPONS, INST, INST_ORDER, TEMPLATES,
+  newGame, step, advance, combatState, cmd, serialize, deserialize,
+  designStats, maxHull, bodyPos, colonyAt, colonyCap, colonyReq, colonyEff, colonyOutput, habCap, garrison, computeRates,
+  fleetSpeed, fleetRanges, fleetStrength, fleetArmed, fleetMass, fleetTroops, isStationFleet, shipSpeed, shipSensor, alive, shipArmed,
+  findPath, orderLabel, orderTarget, orderEndSys, detected, enemyFleetsIn, sensorSources, templateComps, canAfford, orbitContested,
+};
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* Perihelion — interface */
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const { AU, DAY, YEAR, HOUR, MIN, MIN_NAMES, PLAYER, RIVAL } = Sim;
+const SAVE_KEY = 'perihelion.save.v1';
+const SPEEDS = [
+  { l: '1m', t: '1 minute per second', v: 60 }, { l: '10m', t: '10 minutes per second', v: 600 }, { l: '1h', t: '1 hour per second', v: 3600 },
+  { l: '6h', t: '6 hours per second', v: 21600, x: 1 }, { l: '1d', t: '1 day per second', v: 86400 }, { l: '5d', t: '5 days per second', v: 432000, x: 1 }, { l: '30d', t: '30 days per second', v: 2592000 },
+];
+const MCOL = { metals: '#b9c4d0', volatiles: '#6fc8ff', crystals: '#b48cff', exotics: '#ff9ad5' };
+const ECOL = ['#5fd4ff', '#ff5c7a', '#c9a2ff'];
+
+let S = null;
+const UI = {
+  view: 'system', sysId: null, cams: {}, gcam: null, sel: null, fleet: null, panel: null, speed: 4, paused: true,
+  combatSpeed: 60, autoPause: true, lastSeq: 0, colSel: null, draft: null, designSel: null, logFilter: 'all',
+  picks: [], hover: null, objOpen: true, splitSel: {}, lastSave: 0, appendOrders: false, galaxyPickFor: null,
+};
+
+/* ---------- formatting ---------- */
+function fmtN(n, d) {
+  if (n == null || isNaN(n)) return '–';
+  const a = Math.abs(n);
+  if (a >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';
+  if (a >= 1e4) return (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k';
+  return n.toFixed(d == null ? (a < 10 && a % 1 ? 1 : 0) : d);
+}
+function fmtDist(km) {
+  if (km < 1e6) return Math.round(km).toLocaleString('en-US') + ' km';
+  if (km < 0.05 * AU) return (km / 1e6).toFixed(km < 1e7 ? 2 : 1) + 'M km';
+  return (km / AU).toFixed(km < 10 * AU ? 2 : 1) + ' AU';
+}
+function fmtSpd(v) { return Math.round(v).toLocaleString('en-US') + ' km/s'; }
+function fmtDur(s) {
+  if (!isFinite(s)) return '∞';
+  if (s < 120) return Math.round(s) + ' s';
+  if (s < 2 * HOUR) return Math.round(s / 60) + ' min';
+  if (s < 2 * DAY) return (s / HOUR).toFixed(1) + ' h';
+  if (s < 120 * DAY) return (s / DAY).toFixed(s < 10 * DAY ? 1 : 0) + ' days';
+  return (s / YEAR).toFixed(1) + ' yr';
+}
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDate(t, short) {
+  const d = new Date(Date.UTC(2100, 0, 1) + t * 1000);
+  const base = d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+  if (short) return base;
+  return base + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+}
+function costStr(c) { return MIN.filter(k => c[k]).map(k => '<span class="m" style="color:' + MCOL[k] + '">' + fmtN(c[k]) + ' ' + MIN_NAMES[k].slice(0, 3).toLowerCase() + '</span>').join(' '); }
+const P = () => S.empires[PLAYER];
+
+/* ---------- toast & log ---------- */
+function toast(msg, kind, onclick) {
+  const t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.textContent = msg;
+  if (onclick) t.onclick = () => { onclick(); t.remove(); }; else t.onclick = () => t.remove();
+  const box = $('#toasts'); box.prepend(t); while (box.children.length > 5) box.lastChild.remove();
+  setTimeout(() => t.remove(), 7000);
+}
+const EVK = { loss: 'bad', colony: 'good', ruins: 'relic', contact: 'bad', over: 'good', research: 'good', survey: '', explore: '' };
+function processEvents() {
+  if (!S) return;
+  for (const e of S.log) {
+    if (!e.seq || e.seq <= UI.lastSeq) continue;
+    UI.lastSeq = e.seq;
+    if (e.emp !== PLAYER || e.minor) continue;
+    if (['build', 'fleet'].includes(e.type) && !e.fleet) continue;
+    if (e.type === 'build') continue;
+    toast(e.msg, EVK[e.type], e.sys ? () => focusSys(e.sys, e.x, e.y) : null);
+  }
+}
+function handleInterrupt() {
+  const e = S.interrupt; if (!e) return; S.interrupt = null;
+  if (!UI.autoPause && e.type !== 'over') return;
+  if (['contact', 'colony', 'ruins', 'over'].includes(e.type)) {
+    if (e.type === 'contact' && UI.lastPauseT && S.time - UI.lastPauseT < 600) return;
+    UI.lastPauseT = S.time; setPaused(true);
+    if (e.sys != null && e.type === 'contact') { focusSys(e.sys); if (e.fleet && S.fleets[e.fleet]) { const f = S.fleets[e.fleet]; const c = cam(); c.x = f.x; c.y = f.y; c.s = Math.max(c.s, 1 / 60000); } }
+    if (e.type === 'over') showOver();
+  }
+}
+
+/* ---------- camera ---------- */
+function cam(sysId) {
+  sysId = sysId == null ? UI.sysId : sysId;
+  if (!UI.cams[sysId]) UI.cams[sysId] = { x: 0, y: 0, s: 1 / (sysId === S.ids.sol ? 0.012 * AU : 0.02 * AU) };
+  return UI.cams[sysId];
+}
+function focusSys(sysId, x, y) {
+  if (!P().known[sysId]) return;
+  UI.sysId = sysId; UI.view = 'system'; setRail();
+  if (x != null) { const c = cam(); c.x = x; c.y = y; c.s = Math.max(c.s, 1 / 200000); }
+}
+function centerOn(x, y, minScale) { const c = cam(); c.x = x; c.y = y; if (minScale) c.s = Math.max(c.s, minScale); }
+
+/* ---------- canvas ---------- */
+const cv = $('#cv'); const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  const r = cv.getBoundingClientRect(); W = r.width; H = r.height;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+}
+const stars = []; for (let i = 0; i < 420; i++) stars.push([Math.random(), Math.random(), Math.random() * 0.8 + 0.2, Math.random()]);
+
+function bodyStyle(b) {
+  if (b.type === 'gas') return ['#d9a768', '#7a5530'];
+  if (b.type === 'ice') return ['#b6dbef', '#4a6b80'];
+  if (b.type === 'asteroid') return ['#9a948c', '#4c4842'];
+  if (b.type === 'dwarf') return ['#c3b8cf', '#5c5466'];
+  if (b.hab >= 0.5) return ['#6fd0b0', '#215a50'];
+  if (b.hab > 0) return ['#c7a77f', '#5f4a32'];
+  return ['#b9927a', '#523a2e'];
+}
+function bodyPx(b, s) { const real = b.radius * s; const sym = b.type === 'gas' ? 7 : b.type === 'asteroid' ? 2.2 : b.parent != null ? 2.6 : 4; return Math.max(sym, real); }
+function visibleFleets(sysId) {
+  const out = [];
+  for (const id in S.fleets) { const f = S.fleets[id]; if (f.sys !== sysId || !f.ships.length) continue; if (f.emp === PLAYER || P().det[f.id]) out.push(f); }
+  return out;
+}
+function presence(sysId) {
+  for (const id in S.fleets) if (S.fleets[id].emp === PLAYER && S.fleets[id].sys === sysId) return true;
+  for (const id in S.colonies) if (S.colonies[id].emp === PLAYER && S.colonies[id].sys === sysId) return true;
+  return false;
+}
+
+function drawSystem() {
+  const sys = S.systems[UI.sysId]; const c = cam();
+  const sx = x => W / 2 + (x - c.x) * c.s, sy = y => H / 2 + (y - c.y) * c.s;
+  const picks = UI.picks = [];
+  ctx.fillStyle = '#05090f'; ctx.fillRect(0, 0, W, H);
+  for (const st of stars) { ctx.globalAlpha = st[2] * 0.55; ctx.fillStyle = st[3] > 0.92 ? '#ffe9cf' : '#cfe3ff'; ctx.fillRect(st[0] * W, st[1] * H, st[3] > 0.97 ? 1.6 : 1, st[3] > 0.97 ? 1.6 : 1); }
+  ctx.globalAlpha = 1;
+  const ox = sx(0), oy = sy(0);
+  // range rings
+  const steps = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50];
+  let st = steps.find(v => v * AU * c.s > 110) || 50;
+  ctx.strokeStyle = 'rgba(109,143,176,.07)'; ctx.lineWidth = 1; ctx.fillStyle = 'rgba(109,143,176,.35)'; ctx.font = '10.5px ' + getComputedStyle(document.body).getPropertyValue('--f-m');
+  const maxR = Math.hypot(Math.max(ox, W - ox), Math.max(oy, H - oy));
+  for (let k = 1; k * st * AU * c.s < maxR && k < 60; k++) {
+    const r = k * st * AU * c.s; ctx.beginPath(); ctx.arc(ox, oy, r, 0, 6.2832); ctx.stroke();
+    if (k % 2 === 1 || st >= 1) ctx.fillText(fmtDist(k * st * AU), ox + r * 0.7071 + 3, oy - r * 0.7071 - 3);
+  }
+  // orbits
+  for (const bid of sys.bodies) {
+    const b = S.bodies[bid]; let cx = ox, cy = oy;
+    if (b.parent != null) { const p = Sim.bodyPos(S, S.bodies[b.parent]); cx = sx(p[0]); cy = sy(p[1]); }
+    const r = b.orbit * c.s; if (r < (b.parent != null ? 10 : 3) || r > 5e5) continue;
+    ctx.strokeStyle = b.parent != null ? 'rgba(109,143,176,.16)' : b.type === 'asteroid' ? 'rgba(109,143,176,.11)' : 'rgba(109,143,176,.26)';
+    ctx.setLineDash(b.type === 'asteroid' ? [2, 5] : []);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.2832); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // star
+  const sr = Math.max(6, 696000 * Math.sqrt(sys.mass) * c.s);
+  const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, sr * 4.5);
+  g.addColorStop(0, sys.color); g.addColorStop(0.22, sys.color + 'cc'); g.addColorStop(0.5, sys.color + '22'); g.addColorStop(1, 'transparent');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, sr * 4.5, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ox, oy, sr * 0.55, 0, 6.2832); ctx.fill();
+  // labels collect
+  const labels = [];
+  const known = P().known[sys.id];
+  // bodies
+  for (const bid of sys.bodies) {
+    const b = S.bodies[bid]; const p = Sim.bodyPos(S, b); const x = sx(p[0]), y = sy(p[1]);
+    if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
+    if (b.parent != null) { const pp = Sim.bodyPos(S, S.bodies[b.parent]); if (b.orbit * c.s < 10) continue; }
+    const r = bodyPx(b, c.s); const [col, dark] = bodyStyle(b);
+    const gg = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
+    gg.addColorStop(0, col); gg.addColorStop(1, dark); ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+    if (b.type === 'gas' && r > 6) { ctx.strokeStyle = 'rgba(255,240,210,.18)'; ctx.lineWidth = Math.max(1, r * 0.12); ctx.beginPath(); ctx.moveTo(x - r * 0.9, y - r * 0.25); ctx.lineTo(x + r * 0.9, y - r * 0.25); ctx.moveTo(x - r * 0.95, y + r * 0.2); ctx.lineTo(x + r * 0.95, y + r * 0.2); ctx.stroke(); ctx.lineWidth = 1; }
+    const col2 = Sim.colonyAt(S, b.id);
+    if (col2 && (col2.emp === PLAYER || P().knownCol[col2.id])) {
+      ctx.strokeStyle = ECOL[col2.emp]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 6.2832); ctx.stroke(); ctx.lineWidth = 1;
+      if (col2.isHome) { ctx.beginPath(); ctx.arc(x, y, r + 7, 0, 6.2832); ctx.globalAlpha = .5; ctx.stroke(); ctx.globalAlpha = 1; }
+    }
+    if (b.ruins && b.surveyed[PLAYER] && !b.ruinsTaken) { ctx.fillStyle = '#c9a2ff'; ctx.beginPath(); ctx.moveTo(x, y - r - 9); ctx.lineTo(x + 4, y - r - 4); ctx.lineTo(x, y - r + 1); ctx.lineTo(x - 4, y - r - 4); ctx.fill(); }
+    if (UI.sel && UI.sel.k === 'body' && UI.sel.id === b.id) { ctx.strokeStyle = '#fff'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, r + 10, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); }
+    picks.push({ k: 'body', id: b.id, x, y, r: Math.max(r, 8) + 4, pri: 2 });
+    const major = b.parent == null && b.type !== 'asteroid';
+    const show = major || c.s * AU > (b.type === 'asteroid' ? 900 : 300) || (col2 && col2.emp === PLAYER);
+    if (show) labels.push({ x: x + r + 5, y: y + 4, t: b.name, col: col2 && col2.emp === PLAYER ? '#bfeeff' : b.parent != null ? '#8396ab' : '#b3c3d3', pri: col2 ? 3 : major ? 2 : 1 });
+  }
+  // jump points
+  for (const jid of sys.jps) {
+    if (!P().jpKnown[jid]) continue;
+    const j = S.jps[jid]; const x = sx(j.x), y = sy(j.y);
+    const exp = P().jpExplored[jid];
+    ctx.strokeStyle = exp ? '#8fd8ff' : '#7d8ea0'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 8, y); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, 6.2832); ctx.stroke(); ctx.lineWidth = 1;
+    picks.push({ k: 'jp', id: jid, x, y, r: 12, pri: 2 });
+    labels.push({ x: x + 11, y: y + 4, t: exp ? '⟶ ' + S.systems[S.jps[j.dest].sys].name : 'Unexplored jump point', col: exp ? '#8fd8ff' : '#7d8ea0', pri: 3 });
+  }
+  // ghost contacts
+  for (const id in P().contacts) {
+    const k = P().contacts[id]; if (k.sys !== sys.id || P().det[id]) continue;
+    const x = sx(k.x), y = sy(k.y); ctx.strokeStyle = ECOL[k.emp] + '88'; ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+    labels.push({ x: x + 10, y: y + 4, t: 'Last seen ' + fmtDur(S.time - k.t) + ' ago', col: ECOL[k.emp] + 'aa', pri: 1 });
+  }
+  // selected fleet overlays
+  const af = UI.fleet && S.fleets[UI.fleet];
+  if (af && af.sys === sys.id) {
+    const x = sx(af.x), y = sy(af.y);
+    let s = 0; for (const id of af.ships) s = Math.max(s, Sim.shipSensor(S, S.ships[id]));
+    const rr = s * 1e6 * c.s; if (rr > 12 && rr < 2e5) { ctx.strokeStyle = 'rgba(95,212,255,.18)'; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); }
+    const R = Sim.fleetRanges(S, af);
+    if (R.max) { const r1 = R.max * c.s; if (r1 > 6 && r1 < 2e5) { ctx.strokeStyle = 'rgba(255,92,122,.28)'; ctx.beginPath(); ctx.arc(x, y, r1, 0, 6.2832); ctx.stroke(); } if (R.min < R.max) { const r2 = R.min * c.s; if (r2 > 6 && r2 < 2e5) { ctx.strokeStyle = 'rgba(255,92,122,.18)'; ctx.beginPath(); ctx.arc(x, y, r2, 0, 6.2832); ctx.stroke(); } } }
+    // order path
+    let px = af.x, py = af.y; ctx.strokeStyle = 'rgba(95,212,255,.6)'; ctx.setLineDash([5, 5]);
+    for (const o of af.orders) {
+      if (o.type === 'jump' && S.jps[o.jp].sys !== sys.id) break;
+      const t = Sim.orderTarget(S, af, o); if (!t) break;
+      ctx.beginPath(); ctx.moveTo(sx(px), sy(py)); ctx.lineTo(sx(t[0]), sy(t[1])); ctx.stroke(); px = t[0]; py = t[1];
+      if (o.type === 'jump') break;
+    }
+    ctx.setLineDash([]);
+  }
+  // fleets
+  const fleetLabels = [];
+  for (const f of visibleFleets(sys.id)) {
+    const x = sx(f.x), y = sy(f.y); if (x < -40 || y < -40 || x > W + 40 || y > H + 40) { picks.push({ k: 'fleet', id: f.id, x, y, r: 0 }); continue; }
+    const col = ECOL[f.emp]; const stn = Sim.isStationFleet(S, f);
+    f._px = f._px == null ? f.x : f._px; f._py = f._py == null ? f.y : f._py;
+    let ang = f._ang || -Math.PI / 2; if (f.moving && (Math.abs(f.x - f._px) + Math.abs(f.y - f._py) > 1)) { ang = Math.atan2(f.y - f._py, f.x - f._px); f._ang = ang; }
+    f._px = f.x; f._py = f.y;
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    if (stn) { ctx.strokeRect(-5, -5, 10, 10); ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke(); }
+    else { ctx.rotate(ang + Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); if (f.emp === PLAYER) ctx.fill(); else { ctx.fillStyle = col + '55'; ctx.fill(); ctx.stroke(); } }
+    ctx.restore();
+    const surveying = f.orders[0] && f.orders[0].type === 'survey';
+    if (surveying) { const ph = (performance.now() / 1400) % 1; ctx.strokeStyle = 'rgba(98,224,166,' + (0.6 * (1 - ph)) + ')'; ctx.beginPath(); ctx.arc(x, y, 8 + ph * 24, 0, 6.2832); ctx.stroke(); }
+    if ((UI.sel && UI.sel.k === 'fleet' && UI.sel.id === f.id) || UI.fleet === f.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 13, 0, 6.2832); ctx.stroke(); }
+    picks.push({ k: 'fleet', id: f.id, x, y, r: 13, pri: 3 });
+    const nm = f.emp === PLAYER ? f.name : (S.empires[f.emp].monster ? 'Sentinels' : S.empires[f.emp].name.split(' ')[0]);
+    const grp = fleetLabels.find(g => g.emp === f.emp && Math.abs(g.x - x) < 10 && Math.abs(g.y - y) < 10);
+    if (grp) { grp.n++; grp.ships += f.ships.length; } else fleetLabels.push({ emp: f.emp, x, y, nm, n: 1, ships: f.ships.length, col: f.emp === PLAYER ? '#cfefff' : col });
+  }
+  for (const g of fleetLabels) labels.push({ x: g.x + 12, y: g.y + 21, t: g.n > 1 ? g.nm + ' + ' + (g.n - 1) + ' more · ' + g.ships + ' ships' : g.nm + ' · ' + g.ships, col: g.col, pri: 4 });
+  // missiles & fx (only where we have eyes)
+  if (presence(sys.id)) {
+    for (const id in S.missiles) { const m = S.missiles[id]; if (m.sys !== sys.id) continue; const x = sx(m.x), y = sy(m.y); ctx.fillStyle = ECOL[m.emp]; ctx.fillRect(x - 1.5, y - 1.5, 3, 3); const tf = S.fleets[m.tf]; if (tf) { const d = Math.hypot(tf.x - m.x, tf.y - m.y) || 1; ctx.strokeStyle = ECOL[m.emp] + '66'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - (tf.x - m.x) / d * 10, y - (tf.y - m.y) / d * 10); ctx.stroke(); } }
+    for (const fx of S.fx) {
+      if (fx.sys !== sys.id) continue; const age = (S.time - fx.t) / fx.life; const a = Math.max(0, 1 - age);
+      if (fx.k === 'laser' || fx.k === 'railgun') {
+        ctx.strokeStyle = (fx.k === 'laser' ? (fx.emp === PLAYER ? 'rgba(130,230,255,' : 'rgba(255,120,150,') : 'rgba(255,225,160,') + a + ')';
+        ctx.lineWidth = fx.k === 'laser' ? 1.6 : 1; ctx.setLineDash(fx.k === 'railgun' ? [2, 4] : []);
+        ctx.beginPath(); ctx.moveTo(sx(fx.x), sy(fx.y)); ctx.lineTo(sx(fx.tx), sy(fx.ty)); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+      } else if (fx.k === 'boom') {
+        const r = 6 + 30 * age; ctx.strokeStyle = 'rgba(255,190,120,' + a + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx(fx.x), sy(fx.y), r, 0, 6.2832); ctx.stroke(); ctx.lineWidth = 1;
+      } else if (fx.k === 'pd' || fx.k === 'mhit') {
+        ctx.fillStyle = fx.k === 'pd' ? 'rgba(160,230,255,' + a + ')' : 'rgba(255,170,90,' + a + ')';
+        ctx.beginPath(); ctx.arc(sx(fx.x) + (fx.k === 'pd' ? 10 : 0), sy(fx.y) - (fx.k === 'pd' ? 6 : 0), 2 + 5 * age, 0, 6.2832); ctx.fill();
+      }
+    }
+  }
+  // labels with simple collision
+  labels.sort((a, b) => b.pri - a.pri);
+  const placed = []; ctx.font = '12px ' + getComputedStyle(document.body).getPropertyValue('--f-ui');
+  for (const L of labels) {
+    const w = ctx.measureText(L.t).width; const box = [L.x, L.y - 11, L.x + w, L.y + 3];
+    if (box[2] < 0 || box[0] > W || box[3] < 0 || box[1] > H) continue;
+    if (placed.some(p => !(box[2] < p[0] || box[0] > p[2] || box[3] < p[1] || box[1] > p[3]))) continue;
+    placed.push(box); ctx.fillStyle = 'rgba(5,9,15,.6)'; ctx.fillRect(box[0] - 2, box[1], w + 4, 15); ctx.fillStyle = L.col; ctx.fillText(L.t, L.x, L.y);
+  }
+  // survey status
+  if (known && !known.surveyed) { ctx.fillStyle = 'rgba(242,198,109,.85)'; ctx.font = '12px ' + getComputedStyle(document.body).getPropertyValue('--f-ui'); ctx.fillText('Unsurveyed: ' + Math.round(known.progress * 100) + '%', 14, H - 16); }
+}
+
+/* galaxy */
+function gTransform() {
+  const sysList = Object.values(S.systems).filter(s => P().known[s.id]);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of sysList) { x0 = Math.min(x0, s.gx); x1 = Math.max(x1, s.gx); y0 = Math.min(y0, s.gy); y1 = Math.max(y1, s.gy); }
+  if (sysList.length < 2) { x0 -= 20; x1 += 20; y0 -= 12; y1 += 12; }
+  const pad = 70; const sc = Math.min((W - pad * 2) / Math.max(10, x1 - x0), (H - pad * 2) / Math.max(8, y1 - y0));
+  return { sc, ox: W / 2 - (x0 + x1) / 2 * sc, oy: H / 2 - (y0 + y1) / 2 * sc };
+}
+function drawGalaxy() {
+  const picks = UI.picks = [];
+  ctx.fillStyle = '#05090f'; ctx.fillRect(0, 0, W, H);
+  for (const st of stars) { ctx.globalAlpha = st[2] * 0.4; ctx.fillStyle = '#cfe3ff'; ctx.fillRect(st[0] * W, st[1] * H, 1, 1); }
+  ctx.globalAlpha = 1;
+  const T = gTransform(); const gx = s => T.ox + s.gx * T.sc, gy = s => T.oy + s.gy * T.sc;
+  const e = P();
+  // lanes
+  for (const id in S.jps) {
+    const j = S.jps[id]; if (!e.jpKnown[id] || !e.known[j.sys]) continue;
+    const a = S.systems[j.sys];
+    if (e.jpExplored[id]) { const b = S.systems[S.jps[j.dest].sys]; if (j.id > j.dest) continue; ctx.strokeStyle = 'rgba(143,216,255,.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(gx(a), gy(a)); ctx.lineTo(gx(b), gy(b)); ctx.stroke(); ctx.lineWidth = 1; }
+    else { const ang = Math.atan2(j.y, j.x); ctx.strokeStyle = 'rgba(160,175,190,.5)'; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(gx(a), gy(a)); ctx.lineTo(gx(a) + Math.cos(ang) * 26, gy(a) + Math.sin(ang) * 26); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(160,175,190,.8)'; ctx.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--f-ui'); ctx.fillText('?', gx(a) + Math.cos(ang) * 31 - 3, gy(a) + Math.sin(ang) * 31 + 4); }
+  }
+  // selected fleet route
+  const af = UI.fleet && S.fleets[UI.fleet];
+  if (af) {
+    let s = S.systems[af.sys]; ctx.strokeStyle = 'rgba(95,212,255,.9)'; ctx.lineWidth = 2.5;
+    for (const o of af.orders) { if (o.type !== 'jump') continue; const t = S.systems[S.jps[S.jps[o.jp].dest].sys]; if (!e.known[t.id]) break; ctx.beginPath(); ctx.moveTo(gx(s), gy(s)); ctx.lineTo(gx(t), gy(t)); ctx.stroke(); s = t; }
+    ctx.lineWidth = 1;
+  }
+  const font = getComputedStyle(document.body).getPropertyValue('--f-ui');
+  for (const sid in e.known) {
+    const s = S.systems[sid]; const x = gx(s), y = gy(s); const k = e.known[sid];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 18); g.addColorStop(0, s.color); g.addColorStop(0.3, s.color + '66'); g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 6.2832); ctx.fill();
+    if (!k.surveyed) { ctx.strokeStyle = 'rgba(242,198,109,.7)'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(x, y, 10, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); }
+    const mine = Object.values(S.colonies).filter(c => c.sys === s.id && c.emp === PLAYER);
+    const theirs = Object.values(S.colonies).filter(c => c.sys === s.id && c.emp !== PLAYER && e.knownCol[c.id]);
+    if (mine.length) { ctx.strokeStyle = ECOL[0]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 13, 0, 6.2832); ctx.stroke(); ctx.lineWidth = 1; }
+    if (theirs.length) { ctx.strokeStyle = ECOL[1]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, mine.length ? 17 : 13, 0, 6.2832); ctx.stroke(); ctx.lineWidth = 1; }
+    if (s.bodies.some(b => S.bodies[b].ruins && S.bodies[b].surveyed[PLAYER] && !S.bodies[b].ruinsTaken)) { ctx.fillStyle = '#c9a2ff'; ctx.beginPath(); ctx.moveTo(x - 16, y - 16); ctx.lineTo(x - 12, y - 12); ctx.lineTo(x - 16, y - 8); ctx.lineTo(x - 20, y - 12); ctx.fill(); }
+    const myF = Object.values(S.fleets).filter(f => f.sys === s.id && f.emp === PLAYER && !Sim.isStationFleet(S, f)).length;
+    const foes = Object.values(e.contacts).filter(c => c.sys === s.id && S.time - c.t < 60 * DAY);
+    ctx.font = '600 13px ' + font; ctx.fillStyle = sid == UI.sysId ? '#fff' : '#c7d6e4'; ctx.fillText(s.name, x + 12, y + 4);
+    ctx.font = '11px ' + font; let ly = y + 18;
+    if (myF) { ctx.fillStyle = '#8fdcff'; ctx.fillText(myF + ' fleet' + (myF > 1 ? 's' : ''), x + 12, ly); ly += 13; }
+    if (foes.length) { ctx.fillStyle = '#ff8aa0'; ctx.fillText(foes.reduce((a, c) => a + c.n, 0) + ' hostile ships', x + 12, ly); ly += 13; }
+    if (UI.sel && UI.sel.k === 'sys' && UI.sel.id === s.id) { ctx.strokeStyle = '#fff'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 22, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); }
+    picks.push({ k: 'sys', id: s.id, x, y, r: 22, pri: 1 });
+  }
+
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!S) { ctx.fillStyle = '#05090f'; ctx.fillRect(0, 0, W, H); return; }
+  if (UI.view === 'galaxy') drawGalaxy(); else drawSystem();
+}
+
+/* ---------- input ---------- */
+const ptrs = new Map(); let drag = null, pinch = null, downAt = null, lastTap = 0;
+function pickAt(x, y) {
+  let best = null, bd = Infinity;
+  for (const p of UI.picks) { const d = Math.hypot(p.x - x, p.y - y); if (d <= p.r && (d - (p.pri || 0) * 4) < bd) { bd = d - (p.pri || 0) * 4; best = p; } }
+  return best;
+}
+function worldAt(x, y) { const c = cam(); return [c.x + (x - W / 2) / c.s, c.y + (y - H / 2) / c.s]; }
+cv.addEventListener('pointerdown', ev => {
+  cv.setPointerCapture(ev.pointerId); ptrs.set(ev.pointerId, [ev.offsetX, ev.offsetY]);
+  hideCtx();
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S && UI.view === 'system' ? cam().s : 1 }; drag = null; return; }
+  drag = { x: ev.offsetX, y: ev.offsetY, moved: false, btn: ev.button }; downAt = performance.now();
+});
+cv.addEventListener('pointermove', ev => {
+  if (!ptrs.has(ev.pointerId)) return; ptrs.set(ev.pointerId, [ev.offsetX, ev.offsetY]);
+  if (!S || UI.view !== 'system') return;
+  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); const c = cam(); const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; zoomAt(mx, my, pinch.s * d / pinch.d / c.s); return; }
+  if (!drag) return;
+  const dx = ev.offsetX - drag.x, dy = ev.offsetY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  if (drag.moved && drag.btn === 0) { const c = cam(); c.x -= dx / c.s; c.y -= dy / c.s; drag.x = ev.offsetX; drag.y = ev.offsetY; }
+});
+cv.addEventListener('pointerup', ev => {
+  ptrs.delete(ev.pointerId); if (ptrs.size < 2) pinch = null;
+  if (!drag || !S) { drag = null; return; }
+  const d = drag; drag = null; if (d.moved) return;
+  const x = ev.offsetX, y = ev.offsetY; const p = pickAt(x, y);
+  const long = performance.now() - downAt > 480;
+  if (d.btn === 2 || long || (UI.orderMode && ev.pointerType !== 'mouse')) { openCtx(x, y, p, ev.shiftKey); return; }
+  const now = performance.now(); const dbl = now - lastTap < 320; lastTap = now;
+  if (UI.view === 'galaxy') {
+    if (p) {
+      if (UI.galaxyPickFor && S.fleets[UI.galaxyPickFor]) { openCtx(x, y, p, ev.shiftKey); return; }
+      select({ k: 'sys', id: p.id }); if (dbl) { focusSys(p.id); }
+    } else select(null);
+    return;
+  }
+  if (UI.orderMode) { openCtx(x, y, p, ev.shiftKey); return; }
+  if (p) select({ k: p.k, id: p.id }); else select(null);
+});
+cv.addEventListener('contextmenu', ev => ev.preventDefault());
+cv.addEventListener('wheel', ev => { ev.preventDefault(); if (!S || UI.view !== 'system') return; zoomAt(ev.offsetX, ev.offsetY, Math.pow(1.0018, -ev.deltaY)); }, { passive: false });
+function zoomAt(x, y, k) {
+  const c = cam(); const [wx, wy] = worldAt(x, y);
+  c.s = Math.min(1 / 50, Math.max(1 / (120 * AU / Math.max(W, 300) * 2), c.s * k));
+  c.x = wx - (x - W / 2) / c.s; c.y = wy - (y - H / 2) / c.s;
+}
+$('#zin').onclick = () => zoomAt(W / 2, H / 2, 1.8);
+$('#zout').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.8);
+$('#zfit').onclick = () => { if (UI.view !== 'system') return; const c = cam(); const sys = S.systems[UI.sysId]; let m = 0.5 * AU; for (const b of sys.bodies) if (S.bodies[b].parent == null && S.bodies[b].type !== 'asteroid') m = Math.max(m, S.bodies[b].orbit); for (const j of sys.jps) if (P().jpKnown[j]) m = Math.max(m, Math.hypot(S.jps[j].x, S.jps[j].y)); c.x = 0; c.y = 0; c.s = Math.min(W, H) / 2.3 / m; };
+$('#zsel').onclick = () => { const f = UI.fleet && S.fleets[UI.fleet]; if (f) { focusSys(f.sys); centerOn(f.x, f.y, 1 / 400000); } };
+
+document.addEventListener('keydown', ev => {
+  if (!S || ev.target.matches('input,textarea,select')) return;
+  if (ev.code === 'Space') { ev.preventDefault(); setPaused(!UI.paused); }
+  else if (/^Digit[1-7]$/.test(ev.code)) setSpeed(+ev.code.slice(5) - 1);
+  else if (ev.key === 'Escape') { hideCtx(); if (UI.panel) openPanel(null); else select(null); UI.orderMode = false; }
+  else if (ev.key === 'g') setView(UI.view === 'galaxy' ? 'system' : 'galaxy');
+  else if (ev.key === 'f') $('#zsel').click();
+});
+
+/* ---------- context orders ---------- */
+function hideCtx() { $('#ctx').hidden = true; }
+function shipsWith(f, comp) { return f.ships.some(id => Sim.alive(S, S.ships[id], comp) > 0); }
+function issue(f, sysId, final, append) {
+  if (sysId === (append ? Sim.orderEndSys(S, f) : f.sys)) { Sim.cmd.orders(S, f.id, final ? [final] : [], append); return true; }
+  const ok = Sim.cmd.gotoSys(S, f.id, sysId, final, append);
+  if (!ok) toast('No known route to ' + S.systems[sysId].name + '. Explore the jump points first.', 'bad');
+  return ok;
+}
+function ordersFor(f, p, wx, wy) {
+  const out = []; const e = P();
+  if (!p) {
+    if (UI.view === 'system' && UI.sysId === f.sys) out.push({ l: 'Move here', fn: a => Sim.cmd.orders(S, f.id, [{ type: 'move', x: wx, y: wy }], a) });
+    else if (UI.view === 'system') out.push({ l: 'Go to ' + S.systems[UI.sysId].name + ' and move here', fn: a => issue(f, UI.sysId, { type: 'move', x: wx, y: wy }, a) });
+    if (shipsWith(f, 'survey') && UI.view === 'system' && !e.known[UI.sysId].surveyed) out.push({ l: 'Survey ' + S.systems[UI.sysId].name, fn: a => issue(f, UI.sysId, { type: 'survey' }, a) });
+    return out;
+  }
+  if (p.k === 'body') {
+    const b = S.bodies[p.id]; const col = Sim.colonyAt(S, b.id);
+    out.push({ l: 'Move to ' + b.name, fn: a => issue(f, b.sys, { type: 'body', body: b.id }, a) });
+    if (shipsWith(f, 'colony') && (!col || col.emp === PLAYER)) out.push({ l: (col ? 'Add colonists to ' : Sim.habCap(S, b, e) > 0 ? 'Found colony on ' : 'Found outpost on ') + b.name, fn: a => issue(f, b.sys, { type: 'colonize', body: b.id }, a) });
+    if (col && col.emp !== PLAYER && Sim.fleetTroops(S, f) > 0) out.push({ l: 'Invade ' + col.name + ' (' + Sim.fleetTroops(S, f).toFixed(0) + ' troops)', fn: a => issue(f, b.sys, { type: 'invade', body: b.id }, a) });
+    if (b.ruins && !b.ruinsTaken && b.surveyed[PLAYER] && shipsWith(f, 'survey')) out.push({ l: 'Excavate ruins on ' + b.name, fn: a => issue(f, b.sys, { type: 'body', body: b.id }, a) });
+    if (shipsWith(f, 'survey') && !e.known[b.sys].surveyed) out.push({ l: 'Survey from ' + b.name, fn: a => { issue(f, b.sys, { type: 'body', body: b.id }, a); Sim.cmd.orders(S, f.id, [{ type: 'survey' }], true); } });
+  } else if (p.k === 'jp') {
+    const j = S.jps[p.id]; const to = e.jpExplored[j.id] ? S.systems[S.jps[j.dest].sys].name : 'unexplored space';
+    out.push({ l: 'Jump to ' + to, fn: a => issue(f, j.sys, { type: 'jump', jp: j.id }, a) });
+    out.push({ l: 'Move to jump point', fn: a => issue(f, j.sys, { type: 'move', x: j.x, y: j.y }, a) });
+    if (shipsWith(f, 'survey') && !e.jpExplored[j.id]) out.push({ l: 'Jump and survey beyond', fn: a => { if (issue(f, j.sys, { type: 'jump', jp: j.id }, a)) Sim.cmd.orders(S, f.id, [{ type: 'survey' }], true); } });
+  } else if (p.k === 'fleet') {
+    const g = S.fleets[p.id]; if (!g || g.id === f.id) return out;
+    if (g.emp !== PLAYER) { if (Sim.fleetArmed(S, f)) out.push({ l: 'Attack ' + (S.empires[g.emp].monster ? 'Sentinels' : g.name), fn: a => issue(f, g.sys, { type: 'attack', fleet: g.id }, a) }); out.push({ l: 'Shadow at distance', fn: a => issue(f, g.sys, { type: 'follow', fleet: g.id }, a) }); }
+    else {
+      if (g.sys === f.sys && Math.hypot(g.x - f.x, g.y - f.y) < 5e5) out.push({ l: 'Merge into ' + g.name, fn: () => { if (Sim.cmd.merge(S, g.id, f.id)) { UI.fleet = g.id; select({ k: 'fleet', id: g.id }); } } });
+      out.push({ l: 'Join ' + g.name, fn: a => issue(f, g.sys, { type: 'follow', fleet: g.id }, a) });
+    }
+  } else if (p.k === 'sys') {
+    const s = S.systems[p.id];
+    out.push({ l: 'Go to ' + s.name, fn: a => { let bdy = null; const home = Object.values(S.colonies).find(c => c.sys === s.id && c.emp === PLAYER); if (home) bdy = { type: 'body', body: home.body }; issue(f, s.id, bdy, a); } });
+    if (shipsWith(f, 'survey') && !e.known[s.id].surveyed) out.push({ l: 'Go and survey ' + s.name, fn: a => issue(f, s.id, { type: 'survey' }, a) });
+  }
+  return out;
+}
+function openCtx(x, y, p, shift) {
+  const f = UI.fleet && S.fleets[UI.fleet];
+  if (!f || f.emp !== PLAYER) { if (p) select({ k: p.k, id: p.id }); return; }
+  const [wx, wy] = UI.view === 'system' ? worldAt(x, y) : [0, 0];
+  const opts = ordersFor(f, p, wx, wy);
+  if (!opts.length) { if (p) select({ k: p.k, id: p.id }); return; }
+  const box = $('#ctx');
+  box.innerHTML = '<div class="h">Orders for ' + esc(f.name) + '</div>' + opts.map((o, i) => '<button data-i="' + i + '">' + esc(o.l) + '</button>').join('') + '<label><input type="checkbox" id="ctxAppend"' + (shift || UI.appendOrders ? ' checked' : '') + '> Queue after current orders</label>';
+  box.hidden = false;
+  const bw = box.offsetWidth, bh = box.offsetHeight;
+  box.style.left = Math.min(x + 8, W - bw - 8) + 'px'; box.style.top = Math.min(y + 8, H - bh - 8) + 'px';
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { const a = $('#ctxAppend').checked; UI.appendOrders = false; opts[+b.dataset.i].fn(a); hideCtx(); UI.orderMode = false; UI.galaxyPickFor = null; renderInsp(); });
+  $('#ctxAppend').onchange = ev => UI.appendOrders = ev.target.checked;
+}
+
+/* ---------- selection & inspector ---------- */
+function select(sel) {
+  UI.sel = sel;
+  if (sel && sel.k === 'fleet' && S.fleets[sel.id] && S.fleets[sel.id].emp === PLAYER) { UI.fleet = sel.id; UI.splitSel = {}; }
+  if (!sel) { UI.fleet = null; UI.orderMode = false; }
+  renderInsp(true);
+}
+function renderInsp(force) {
+  const box = $('#insp');
+  if (!S || !UI.sel) { box.hidden = true; return; }
+  if (!force && box.contains(document.activeElement) && document.activeElement.matches('input,select')) return;
+  const html = inspHTML(); if (!html) { UI.sel = null; box.hidden = true; return; }
+  box.hidden = false; box.innerHTML = html; bindInsp();
+}
+function bar(v, max, cls) { const p = max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0; return '<div class="bar ' + (cls || '') + (p < 30 && cls === 'h' ? ' lo' : '') + '" title="' + Math.round(v) + ' / ' + Math.round(max) + '"><i style="width:' + p + '%"></i></div>'; }
+function fleetStatus(f) {
+  let fuel = 1, ammo = null, hp = 0, hpm = 0;
+  for (const id of f.ships) { const sh = S.ships[id]; const st = S.designs[sh.d].stats; if (st.fuel) fuel = Math.min(fuel, sh.fuel / st.fuel); if (st.ammo) ammo = (ammo == null ? 0 : ammo) + sh.ammo; hp += sh.structure + sh.armor; hpm += st.structure + st.armor; }
+  return { fuel, ammo, hp: hpm ? hp / hpm : 1 };
+}
+function inspHTML() {
+  const sel = UI.sel; const e = P();
+  const af = UI.fleet && S.fleets[UI.fleet];
+  const actFor = (p) => { if (!af || (p.k === 'fleet' && p.id === af.id)) return ''; const o = ordersFor(af, p); if (!o.length) return ''; UI._iact = o; return '<div class="isec"><div class="t">Orders for <b class="me">' + esc(af.name) + '</b></div><div class="act">' + o.map((x, i) => '<button class="sm" data-iact="' + i + '">' + esc(x.l) + '</button>').join('') + '</div></div>'; };
+  if (sel.k === 'fleet') {
+    const f = S.fleets[sel.id]; if (!f) return null;
+    if (f.emp !== PLAYER) {
+      if (!e.det[f.id] && !e.contacts[f.id]) return null;
+      const em = S.empires[f.emp]; const classes = {};
+      for (const id of f.ships) { const d = S.designs[S.ships[id].d]; classes[d.name] = (classes[d.name] || 0) + 1; }
+      const st = e.det[f.id] ? '' : '<p class="warn">Contact lost. Last seen ' + fmtDur(S.time - e.contacts[f.id].t) + ' ago.</p>';
+      const R = Sim.fleetRanges(S, f);
+      return '<div class="ihead"><div class="k" style="color:' + ECOL[f.emp] + '">' + esc(em.name) + '</div><h2>' + (em.monster ? 'Sentinel swarm' : esc(f.name)) + '</h2></div><div class="pbody">' + st +
+        '<div class="kv"><span>Ships</span><span>' + f.ships.length + '</span><span>Largest hull</span><span>' + fmtN(Sim.fleetMass(S, f)) + ' t</span><span>Est. speed</span><span>' + fmtSpd(Sim.fleetSpeed(S, f)) + '</span><span>Weapon reach</span><span>' + (R.max ? fmtDist(R.max) : 'none seen') + '</span>' + (af && af.sys === f.sys ? '<span>Distance</span><span>' + fmtDist(Math.hypot(af.x - f.x, af.y - f.y)) + '</span>' : '') + '</div>' +
+        '<div class="isec"><div class="t">Identified classes</div>' + Object.entries(classes).map(([n, c]) => '<div class="row"><span>' + esc(n) + '</span><span class="sp"></span><span class="m">×' + c + '</span></div>').join('') + '</div>' + actFor({ k: 'fleet', id: f.id }) + '</div>';
+    }
+    const fs = fleetStatus(f); const sp = Sim.fleetSpeed(S, f); const stn = Sim.isStationFleet(S, f);
+    const others = Object.values(S.fleets).filter(g => g.emp === PLAYER && g.id !== f.id && g.sys === f.sys && Math.hypot(g.x - f.x, g.y - f.y) < 5e5);
+    const ord = f.orders.length ? '<ol class="orders">' + f.orders.map(o => '<li>' + esc(Sim.orderLabel(S, o)) + (o.type === 'survey' ? ' <span class="m dim">' + Math.round((e.known[f.sys] || { progress: 0 }).progress * 100) + '%</span>' : '') + '</li>').join('') + '</ol>' : '<div class="dim">' + (stn ? 'Holding orbit' : f.orbit != null ? 'Orbiting ' + esc(S.bodies[f.orbit].name) : 'Idle') + '</div>';
+    let eta = '';
+    if (f.orders.length && sp > 0) { const t = Sim.orderTarget(S, f, f.orders[0]); if (t) eta = '<span>Next waypoint</span><span>' + fmtDist(Math.hypot(t[0] - f.x, t[1] - f.y)) + ' · ' + fmtDur(Math.hypot(t[0] - f.x, t[1] - f.y) / sp) + '</span>'; }
+    const R = Sim.fleetRanges(S, f);
+    const ships = f.ships.map(id => {
+      const sh = S.ships[id]; const d = S.designs[sh.d]; const st = d.stats;
+      const lost = Object.keys(sh.lost).filter(k => sh.lost[k] > 0).map(k => sh.lost[k] + '× ' + Sim.COMP[k].name).join(', ');
+      return '<div class="ship"><div class="n">' + (f.ships.length > 1 && !stn ? '<input type="checkbox" data-split="' + id + '"' + (UI.splitSel[id] ? ' checked' : '') + '>' : '') + '<span>' + esc(sh.name) + '</span><span class="sp"></span><span class="dim" style="font-size:12px">' + esc(d.name) + '</span></div>' +
+        '<div class="bars">' + bar(sh.shield, st.shield, 's') + bar(sh.armor, st.armor, 'a') + bar(sh.structure, st.structure, 'h') + '</div>' +
+        '<div class="row dim" style="font-size:11.5px;margin-top:3px;gap:10px">' + (st.fuel ? '<span>Fuel ' + Math.round(sh.fuel / st.fuel * 100) + '%</span>' : '') + (st.ammo ? '<span>Missiles ' + sh.ammo + '/' + st.ammo + '</span>' : '') + (st.troops ? '<span>Troops ' + Math.round(sh.troops) + '</span>' : '') + (sh.kills ? '<span class="good">' + sh.kills + ' kill' + (sh.kills > 1 ? 's' : '') + '</span>' : '') + '</div>' +
+        (lost ? '<div class="bad" style="font-size:11.5px">Damaged: ' + esc(lost) + '</div>' : '') + '</div>';
+    }).join('');
+    const nsel = Object.keys(UI.splitSel).filter(k => UI.splitSel[k] && f.ships.includes(+k)).length;
+    return '<div class="ihead"><div class="k">' + esc(S.systems[f.sys].name) + (stn ? ' · orbital defense' : '') + '</div><input id="fname" value="' + esc(f.name) + '" aria-label="Fleet name"></div><div class="pbody">' +
+      '<div class="kv"><span>Ships</span><span>' + f.ships.length + '</span><span>Speed</span><span>' + (stn ? 'stationary' : fmtSpd(sp)) + '</span>' + eta +
+      (R.max ? '<span>Weapon range</span><span>' + fmtDist(R.min) + (R.max > R.min ? ' – ' + fmtDist(R.max) : '') + '</span>' : '') + '<span>Hull integrity</span><span>' + Math.round(fs.hp * 100) + '%</span>' +
+      (!stn ? '<span>Fuel (lowest)</span><span class="' + (fs.fuel < 0.25 ? 'bad' : '') + '">' + Math.round(fs.fuel * 100) + '%</span>' : '') + (fs.ammo != null ? '<span>Missiles</span><span>' + fs.ammo + '</span>' : '') + '</div>' +
+      (!stn ? '<div class="isec"><div class="t">Stance</div><div class="seg" id="stance">' + [['engage', 'Engage'], ['standoff', 'Standoff'], ['hold', 'Hold'], ['evade', 'Evade']].map(([k, l]) => '<button data-st="' + k + '" class="' + (f.stance === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+        '<div class="dim" style="font-size:12px;margin-top:5px">' + { engage: 'Close to your shortest weapon range.', standoff: 'Keep at your longest range; back off if the enemy closes.', hold: 'Do not maneuver; fire when in range.', evade: 'Run from armed threats.' }[f.stance] + '</div>' +
+        '<label class="chk"><input type="checkbox" id="fauto"' + (f.auto ? ' checked' : '') + '> Engage detected enemies automatically when idle</label></div>' : '') +
+      (shipsWith(f, 'survey') ? '<label class="chk"><input type="checkbox" id="fauts"' + (f.autoSurvey ? ' checked' : '') + '> Explore automatically: survey systems and chart unexplored jump points, avoiding known hostiles</label>' : '') +
+      '<div class="isec"><div class="t">Orders <span class="sp"></span>' + (f.orders.length ? '<button class="sm ghost" id="fclear">Clear</button>' : '') + '</div>' + ord + '</div>' +
+      (!stn ? '<div class="isec"><div class="act">' +
+        '<button class="sm pri" id="fgive">' + (UI.orderMode ? 'Tap a target on the map…' : 'Give order') + '</button>' +
+        '<button class="sm" id="fgal">Send to system…</button>' +
+        (shipsWith(f, 'survey') && !e.known[f.sys].surveyed ? '<button class="sm" id="fsurvey">Survey here</button>' : '') +
+        '<button class="sm" id="fhome">Return to colony</button>' +
+        (nsel ? '<button class="sm" id="fsplit">Detach ' + nsel + ' ship' + (nsel > 1 ? 's' : '') + '</button>' : '') +
+        '</div>' + (others.length ? '<div class="row" style="margin-top:8px"><select id="fmergeSel">' + others.map(g => '<option value="' + g.id + '">' + esc(g.name) + ' (' + g.ships.length + ')</option>').join('') + '</select><button class="sm" id="fmerge">Merge here</button></div>' : '') + '</div>' : '') +
+      '<div class="isec"><div class="t">Ships <span class="sp"></span><span class="faint" style="font-size:11px">shield · armor · hull</span></div>' + ships + '</div></div>';
+  }
+  if (sel.k === 'body') {
+    const b = S.bodies[sel.id]; const sys = S.systems[b.sys]; const col = Sim.colonyAt(S, b.id);
+    const sv = b.surveyed[PLAYER]; const cap = Sim.habCap(S, b, e);
+    const typeName = { terrestrial: 'Rocky world', gas: 'Gas giant', ice: 'Ice world', asteroid: 'Asteroid', dwarf: 'Dwarf planet' }[b.type] + (b.parent != null ? ' (moon of ' + S.bodies[b.parent].name + ')' : '');
+    const mins = sv ? (MIN.filter(k => b.min[k] && b.min[k][0] > 1).map(k => '<div class="minrow"><span><span class="mdot" style="background:' + MCOL[k] + '"></span>' + MIN_NAMES[k] + '</span>' + bar(b.min[k][1], 1) + '<span class="m" style="text-align:right">' + fmtN(b.min[k][0]) + '</span></div>').join('') || '<div class="dim">No useful deposits.</div>') : '<div class="warn">Not surveyed. Send a survey ship.</div>';
+    let colHtml = '';
+    if (col && (col.emp === PLAYER || e.knownCol[col.id])) {
+      const own = col.emp === PLAYER;
+      colHtml = '<div class="isec"><div class="t">' + (own ? 'Our colony' : '<span class="foe">' + esc(S.empires[col.emp].name) + '</span>') + '</div><div class="kv"><span>Population</span><span>' + (col.pop > 0 ? fmtN(col.pop, 1) + 'M' : 'outpost') + '</span>' + (own ? '<span>Capacity</span><span>' + fmtN(Sim.colonyCap(S, col), 1) + 'M</span><span>Garrison</span><span>' + fmtN(Sim.garrison(S, col)) + '</span>' : '<span>Est. garrison</span><span>' + fmtN(Sim.garrison(S, col)) + '</span>') + '</div>' + (own ? '<div class="act" style="margin-top:8px"><button class="sm pri" id="bmanage">Manage colony</button></div>' : '') + '</div>';
+    } else if (e.jpKnown && cap > 0) colHtml = '';
+    return '<div class="ihead"><div class="k">' + esc(sys.name) + '</div><h2>' + esc(b.name) + '</h2><div class="dim" style="font-size:12.5px">' + typeName + '</div></div><div class="pbody">' +
+      '<div class="kv"><span>Orbit</span><span>' + fmtDist(b.orbit) + '</span><span>Year</span><span>' + fmtDur(b.period) + '</span><span>Radius</span><span>' + fmtN(b.radius) + ' km</span>' +
+      '<span>Habitability</span><span class="' + (b.hab >= 0.5 ? 'good' : '') + '">' + (b.type === 'gas' ? 'none' : Math.round(b.hab * 100) + '%') + '</span><span>Natural capacity</span><span>' + (cap > 0 ? fmtN(cap, 1) + 'M' : 'domes only') + '</span></div>' +
+      (b.ruins && sv ? '<div class="isec" style="color:var(--relic)">' + (b.ruinsTaken ? 'Precursor ruins (excavated).' : 'Precursor ruins. Destroy the sentinels, then bring a survey ship here to excavate.') + '</div>' : '') +
+      '<div class="isec"><div class="t">Deposits <span class="sp"></span><span class="faint" style="font-size:11px">accessibility · amount</span></div>' + mins + '</div>' + colHtml + actFor({ k: 'body', id: b.id }) + '</div>';
+  }
+  if (sel.k === 'jp') {
+    const j = S.jps[sel.id]; const exp = e.jpExplored[j.id];
+    return '<div class="ihead"><div class="k">' + esc(S.systems[j.sys].name) + '</div><h2>Jump point</h2></div><div class="pbody"><div class="kv"><span>Leads to</span><span>' + (exp ? esc(S.systems[S.jps[j.dest].sys].name) : 'Unknown') + '</span><span>From star</span><span>' + fmtDist(Math.hypot(j.x, j.y)) + '</span></div>' +
+      '<p class="dim" style="font-size:12.5px">Any ship can transit a jump point instantly. Where it leads is unknown until someone goes through.</p>' + actFor({ k: 'jp', id: j.id }) + '</div>';
+  }
+  if (sel.k === 'sys') {
+    const s = S.systems[sel.id]; const k = e.known[s.id]; if (!k) return null;
+    const cols = Object.values(S.colonies).filter(c => c.sys === s.id && (c.emp === PLAYER || e.knownCol[c.id]));
+    const fl = Object.values(S.fleets).filter(f => f.sys === s.id && f.emp === PLAYER);
+    const hab = s.bodies.map(b => S.bodies[b]).filter(b => b.hab > 0 && b.surveyed[PLAYER]);
+    return '<div class="ihead"><div class="k">Star system · ' + esc(s.spec) + '</div><h2>' + esc(s.name) + '</h2></div><div class="pbody"><div class="kv"><span>Survey</span><span>' + (k.surveyed ? 'complete' : Math.round(k.progress * 100) + '%') + '</span><span>Bodies</span><span>' + s.bodies.length + '</span><span>Jump points</span><span>' + (k.surveyed ? s.jps.length : s.jps.filter(j => e.jpKnown[j]).length + '+') + '</span><span>Star mass</span><span>' + s.mass + ' M☉</span></div>' +
+      (hab.length ? '<div class="isec"><div class="t">Habitable worlds</div>' + hab.map(b => '<div class="row"><a href="#" data-body="' + b.id + '" class="me">' + esc(b.name) + '</a><span class="sp"></span><span class="m">' + Math.round(b.hab * 100) + '%</span></div>').join('') + '</div>' : '') +
+      (cols.length ? '<div class="isec"><div class="t">Colonies</div>' + cols.map(c => '<div class="row"><span style="color:' + ECOL[c.emp] + '">' + esc(c.name) + '</span><span class="sp"></span><span class="m">' + (c.pop > 0 ? fmtN(c.pop, 1) + 'M' : 'outpost') + '</span></div>').join('') + '</div>' : '') +
+      (fl.length ? '<div class="isec"><div class="t">Our fleets</div>' + fl.map(f => '<div class="row"><a href="#" data-fleet="' + f.id + '">' + esc(f.name) + '</a><span class="sp"></span><span class="m">' + f.ships.length + '</span></div>').join('') + '</div>' : '') +
+      '<div class="isec act"><button class="pri sm" id="sysopen">Open system map</button></div>' + actFor({ k: 'sys', id: s.id }) + '</div>';
+  }
+  return null;
+}
+function bindInsp() {
+  const box = $('#insp'); const f = UI.sel && UI.sel.k === 'fleet' && S.fleets[UI.sel.id];
+  box.querySelectorAll('[data-iact]').forEach(b => b.onclick = () => { UI._iact[+b.dataset.iact].fn(false); renderInsp(true); });
+  box.querySelectorAll('[data-body]').forEach(a => a.onclick = ev => { ev.preventDefault(); const b = S.bodies[+a.dataset.body]; focusSys(b.sys); const p = Sim.bodyPos(S, b); centerOn(p[0], p[1]); select({ k: 'body', id: b.id }); });
+  box.querySelectorAll('[data-fleet]').forEach(a => a.onclick = ev => { ev.preventDefault(); const g = S.fleets[+a.dataset.fleet]; focusSys(g.sys); centerOn(g.x, g.y); select({ k: 'fleet', id: g.id }); });
+  const so = $('#sysopen'); if (so) so.onclick = () => focusSys(UI.sel.id);
+  const bm = $('#bmanage'); if (bm) bm.onclick = () => { UI.colSel = Sim.colonyAt(S, UI.sel.id).id; openPanel('colonies'); };
+  if (!f || f.emp !== PLAYER) return;
+  const fn = $('#fname'); fn.onchange = () => Sim.cmd.rename(S, f.id, fn.value.trim() || f.name);
+  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { Sim.cmd.stance(S, f.id, b.dataset.st); renderInsp(true); });
+  const au = $('#fauto'); if (au) au.onchange = () => Sim.cmd.auto(S, f.id, au.checked);
+  const aus = $('#fauts'); if (aus) aus.onchange = () => { Sim.cmd.autoSurvey(S, f.id, aus.checked); renderInsp(true); };
+  const cl = $('#fclear'); if (cl) cl.onclick = () => { Sim.cmd.clearOrders(S, f.id); renderInsp(true); };
+  const gv = $('#fgive'); if (gv) gv.onclick = () => { UI.orderMode = !UI.orderMode; if (UI.view !== 'system') setView('system'); renderInsp(true); if (UI.orderMode) toast('Tap a planet, jump point, ship or empty space to give ' + f.name + ' an order. On desktop you can also right-click.', ''); };
+  const gl = $('#fgal'); if (gl) gl.onclick = () => { UI.galaxyPickFor = f.id; setView('galaxy'); };
+  const sv = $('#fsurvey'); if (sv) sv.onclick = () => { Sim.cmd.orders(S, f.id, [{ type: 'survey' }]); renderInsp(true); };
+  const hm = $('#fhome'); if (hm) hm.onclick = () => {
+    const cols = Object.values(S.colonies).filter(c => c.emp === PLAYER); let best = null, bl = Infinity;
+    for (const c of cols) { const p = Sim.findPath(S, P(), f.sys, c.sys); if (!p) continue; const v = p.length * 10 + (c.inst.shipyard ? 0 : 3); if (v < bl) { bl = v; best = c; } }
+    if (best) { issue(f, best.sys, { type: 'body', body: best.body }); renderInsp(true); } else toast('No route to any colony.', 'bad');
+  };
+  box.querySelectorAll('[data-split]').forEach(c => c.onchange = () => { UI.splitSel[c.dataset.split] = c.checked; renderInsp(true); });
+  const spb = $('#fsplit'); if (spb) spb.onclick = () => { const ids = f.ships.filter(id => UI.splitSel[id]); const g = Sim.cmd.split(S, f.id, ids); UI.splitSel = {}; if (g) { select({ k: 'fleet', id: g.id }); toast('Detached ' + ids.length + ' ship(s) as ' + g.name + '.'); } };
+  const mg = $('#fmerge'); if (mg) mg.onclick = () => { const into = +$('#fmergeSel').value; if (Sim.cmd.merge(S, into, f.id)) select({ k: 'fleet', id: into }); };
+}
+
+/* ---------- top bar ---------- */
+function setPaused(p) { UI.paused = p; renderSpeeds(); }
+function setSpeed(i) { UI.speed = i; UI.paused = false; renderSpeeds(); }
+function renderSpeeds() {
+  $('#speeds').innerHTML = '<button class="pause' + (UI.paused ? ' on' : '') + '" id="pp" title="Pause (space)" aria-label="Pause">' + (UI.paused ? '▶' : '❚❚') + '</button>' + SPEEDS.map((s, i) => '<button class="' + (s.x ? 'x ' : '') + (!UI.paused && UI.speed === i ? 'on' : '') + '" data-sp="' + i + '" title="' + s.t + ' (key ' + (i + 1) + ')">' + s.l + '</button>').join('');
+  $('#pp').onclick = () => setPaused(!UI.paused);
+  document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => setSpeed(+b.dataset.sp));
+}
+function renderTop() {
+  if (!S) return;
+  $('#date').textContent = fmtDate(S.time);
+  const e = P(); const r = e.rates;
+  $('#res').innerHTML = MIN.map(k => '<div class="res' + (k === 'exotics' || k === 'volatiles' ? '' : '') + '" title="' + MIN_NAMES[k] + ': stock and mining per year"><b><span class="dot" style="background:' + MCOL[k] + '"></span>' + fmtN(e.stock[k]) + '</b><span>' + MIN_NAMES[k] + ' +' + fmtN(r.mine[k]) + '/yr</span></div>').join('') +
+    '<div class="res x" title="Industry points per year"><b>' + fmtN(r.ip) + '</b><span>Industry/yr</span></div><div class="res x" title="Research points per year"><b>' + fmtN(r.rp) + '</b><span>Research/yr</span></div><div class="res x"><b>' + fmtN(r.pop) + 'M</b><span>Population</span></div>';
+  const cs = Sim.combatState(S);
+  const ban = $('#banner'); const on = cs.state === 2 && !UI.paused && SPEEDS[UI.speed].v > UI.combatSpeed;
+  ban.classList.toggle('on', cs.state === 2); ban.textContent = on ? 'Combat: time slowed to ' + fmtDur(UI.combatSpeed) + ' per second' : 'Combat in progress';
+  // rail badges
+  const warn = (!e.research.length ? 1 : 0); const rb = document.querySelector('[data-tab=research] .badge'); if (rb) rb.hidden = !warn;
+  const ib = e.idleIP > 50 || e.stalledBuild; const cb = document.querySelector('[data-tab=colonies] .badge'); if (cb) cb.hidden = !ib;
+  // hud
+  if (UI.view === 'system') { const s = S.systems[UI.sysId]; $('#hudTitle').textContent = s.name; $('#hudSub').textContent = s.spec + ' · ' + (e.known[s.id].surveyed ? 'surveyed' : 'unsurveyed'); }
+  else { $('#hudTitle').textContent = UI.galaxyPickFor && S.fleets[UI.galaxyPickFor] ? 'Pick a destination for ' + S.fleets[UI.galaxyPickFor].name : 'Known space'; $('#hudSub').textContent = Object.keys(e.known).length + ' systems charted · double-click to open · dashed ring: unsurveyed · dashed stub: unexplored jump point'; }
+}
+
+/* ---------- panels ---------- */
+function setRail() {
+  document.querySelectorAll('#rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (UI.panel || UI.view)));
+}
+function setView(v) { UI.view = v; if (UI.panel && window.innerWidth < 760) openPanel(null); setRail(); if (v === 'galaxy') select(UI.sel && UI.sel.k === 'sys' ? UI.sel : null); }
+function openPanel(name) {
+  UI.panel = UI.panel === name ? null : name; setRail();
+  const p = $('#panel'); if (!UI.panel) { p.hidden = true; return; }
+  p.hidden = false; p.classList.toggle('wide', UI.panel === 'designs'); renderPanel(true);
+}
+const PANELS = {};
+function renderPanel(force) {
+  if (!UI.panel || !S) return;
+  const p = $('#panel'); const body = p.querySelector('.pbody');
+  if (!force && (p.contains(document.activeElement) && document.activeElement.matches('input,select,textarea'))) return;
+  const def = PANELS[UI.panel]; if (!force && def.static) return;
+  const st = body.scrollTop;
+  p.querySelector('h2').textContent = def.title;
+  body.innerHTML = def.html(); def.bind && def.bind(body);
+  body.scrollTop = st;
+}
+$('#panel .close').onclick = () => openPanel(null);
+document.querySelectorAll('#rail [data-tab]').forEach(b => b.onclick = () => {
+  const t = b.dataset.tab;
+  if (t === 'system' || t === 'galaxy') { if (UI.panel) openPanel(null); setView(t); }
+  else openPanel(t);
+});
+
+/* Colonies & production */
+PANELS.colonies = {
+  title: 'Colonies & production',
+  html() {
+    const e = P(); const r = e.rates; const cols = Object.values(S.colonies).filter(c => c.emp === PLAYER).sort((a, b) => b.pop - a.pop);
+    if (!UI.colSel || !S.colonies[UI.colSel] || S.colonies[UI.colSel].emp !== PLAYER) UI.colSel = cols[0] && cols[0].id;
+    const c = S.colonies[UI.colSel];
+    const warns = [];
+    if (e.idleIP > 50) warns.push('<div class="warn">Industry is idle: ' + fmtN(e.idleIP) + ' points per year are going unused. Queue more construction.</div>');
+    if (e.stalledBuild) warns.push('<div class="warn">Some construction is waiting on minerals.</div>');
+    let html = '<section><div class="statgrid">' +
+      '<div class="stat"><div class="l">Population</div><div class="v">' + fmtN(r.pop, 1) + 'M</div></div><div class="stat"><div class="l">Industry / yr</div><div class="v">' + fmtN(r.ip) + '</div></div><div class="stat"><div class="l">Research / yr</div><div class="v">' + fmtN(r.rp) + '</div></div>' +
+      MIN.map(k => '<div class="stat"><div class="l"><span class="mdot" style="background:' + MCOL[k] + '"></span>' + MIN_NAMES[k] + '</div><div class="v">' + fmtN(e.stock[k]) + ' <span class="dim" style="font-size:12px">+' + fmtN(r.mine[k]) + '</span></div></div>').join('') + '</div>' + warns.join('') + '</section>';
+    html += '<section><div class="sechead"><h3>Colonies</h3><span class="dim">' + cols.length + '</span></div><table><thead><tr><th>Colony</th><th>System</th><th class="r">Pop / cap</th><th class="r">Workforce</th></tr></thead><tbody>' +
+      cols.map(k => { const eff = Sim.colonyEff(k); return '<tr class="click' + (k.id === UI.colSel ? ' on' : '') + '" data-col="' + k.id + '"><td>' + esc(k.name) + (k.isHome ? ' <span class="pill">capital</span>' : '') + '</td><td class="dim">' + esc(S.systems[k.sys].name) + '</td><td class="r m">' + (k.pop > 0 ? fmtN(k.pop, 1) + ' / ' + fmtN(Sim.colonyCap(S, k), 1) + 'M' : 'outpost') + '</td><td class="r m ' + (eff < 0.95 ? 'warn' : '') + '">' + Math.round(eff * 100) + '%</td></tr>'; }).join('') + '</tbody></table></section>';
+    if (c) {
+      const b = S.bodies[c.body]; const o = Sim.colonyOutput(S, c); const req = Sim.colonyReq(c);
+      html += '<section class="card"><div class="sechead"><h3>' + esc(c.name) + '</h3><span class="dim">' + esc(S.systems[c.sys].name) + '</span><span class="sp"></span><button class="sm ghost" data-goto="' + c.body + '">Show on map</button></div>' +
+        '<div class="kv"><span>Population</span><span>' + (c.pop > 0 ? fmtN(c.pop, 2) + 'M of ' + fmtN(Sim.colonyCap(S, c), 1) + 'M' : 'none (outpost)') + '</span><span>Workers needed</span><span class="' + (req > c.pop * 0.5 ? 'warn' : '') + '">' + fmtN(req) + 'M of ' + fmtN(c.pop * 0.5, 1) + 'M available</span><span>Output</span><span>' + fmtN(o.ip) + ' ind · ' + fmtN(o.rp) + ' res' + (o.bp ? ' · ' + fmtN(o.bp) + ' ship/yr' : '') + '</span><span>Garrison</span><span>' + fmtN(Sim.garrison(S, c)) + '</span></div>' +
+        '<div class="isec"><div class="t">Mining on this world</div>' + (MIN.filter(k => b.min[k] && b.min[k][0] > 1).map(k => '<div class="minrow"><span><span class="mdot" style="background:' + MCOL[k] + '"></span>' + MIN_NAMES[k] + '</span>' + bar(b.min[k][1], 1) + '<span class="m" style="text-align:right">+' + fmtN(o.mine[k] || 0) + '/yr</span></div>').join('') || '<div class="dim">No deposits.</div>') + '</div>' +
+        '<div class="isec"><div class="t">Installations</div><table><tbody>' + Sim.INST_ORDER.map(k => { const d = Sim.INST[k]; return '<tr><td><b>' + d.name + '</b><div class="dim" style="font-size:12px">' + d.desc + '</div><div style="font-size:11.5px">' + fmtN(d.ip) + ' industry · ' + costStr(d.cost) + '</div></td><td class="r m" style="font-size:15px">' + c.inst[k] + '</td><td class="r" style="white-space:nowrap"><button class="sm" data-q="' + k + '" data-n="1">+1</button> <button class="sm" data-q="' + k + '" data-n="5">+5</button></td></tr>'; }).join('') + '</tbody></table></div>';
+      const stations = S.empires[PLAYER].designs.map(id => S.designs[id]).filter(d => d.stats.station && !d.obsolete);
+      const ships = S.empires[PLAYER].designs.map(id => S.designs[id]).filter(d => !d.stats.station && !d.obsolete);
+      html += '<div class="isec"><div class="t">Orbital defenses (built with industry)</div><div class="row"><select id="stnSel">' + stations.map(d => '<option value="' + d.id + '">' + esc(d.name) + ' — ' + fmtN(d.stats.mass) + ' t, ' + fmtN(d.stats.bp) + ' industry</option>').join('') + '</select><button class="sm" id="stnQ">Queue station</button></div></div>';
+      if (c.inst.shipyard) {
+        const q = e.shipQueue.filter(it => it.col === c.id);
+        html += '<div class="isec"><div class="t">Shipyard · ' + c.inst.shipyard + ' slipway' + (c.inst.shipyard > 1 ? 's' : '') + ' · ' + fmtN(o.bp) + ' build points/yr each · max hull ' + fmtN(Sim.maxHull(e)) + ' t</div><div class="row"><select id="shipSel">' + ships.map(d => '<option value="' + d.id + '">' + esc(d.name) + ' — ' + fmtN(d.stats.mass) + ' t, ' + fmtDur(d.stats.bp / Math.max(1, o.bp) * YEAR) + '</option>').join('') + '</select><input id="shipN" type="number" min="1" max="20" value="1" style="width:64px"><button class="sm pri" id="shipQ">Build</button></div>' +
+          '<div class="qlist" style="margin-top:8px">' + (q.length ? q.map((it, i) => { const d = S.designs[it.design]; return '<div class="qi' + (it.stalled ? ' stall' : '') + '"><span>' + esc(d.name) + ' <span class="dim">' + (i < c.inst.shipyard ? (it.stalled ? (it.stalled === 'hull' ? '— hull too large for our yards' : '— waiting on minerals') : '— building') : '— queued') + '</span></span><span class="row" style="gap:4px"><button class="sm ghost" data-sq-up="' + it.id + '">↑</button><button class="sm ghost" data-sq-x="' + it.id + '">✕</button></span>' + bar(it.progress, d.stats.bp) + '</div>'; }).join('') : '<div class="dim">No ships in production here.</div>') + '</div></div>';
+      } else html += '<div class="isec dim">No shipyard here. Build a slipway to construct ships at this colony.</div>';
+      html += '</section>';
+    }
+    html += '<section><div class="sechead"><h3>Construction queue</h3><span class="dim">' + fmtN(r.ip) + ' industry/yr, applied top to bottom</span></div><div class="qlist">' + (e.queue.length ? e.queue.map(it => {
+      const k = S.colonies[it.col]; const def = it.kind === 'inst' ? { n: Sim.INST[it.inst].name, ip: Sim.INST[it.inst].ip } : { n: S.designs[it.design].name, ip: S.designs[it.design].stats.bp };
+      return '<div class="qi' + (it.stalled ? ' stall' : '') + '"><span>' + it.qty + '× ' + esc(def.n) + ' <span class="dim">at ' + esc(k ? k.name : '?') + (it.stalled ? ' — waiting on minerals' : '') + '</span></span><span class="row" style="gap:4px"><button class="sm ghost" data-cq-up="' + it.id + '" aria-label="Move up">↑</button><button class="sm ghost" data-cq-dn="' + it.id + '" aria-label="Move down">↓</button><button class="sm ghost" data-cq-x="' + it.id + '" aria-label="Remove">✕</button></span>' + bar(it.progress, def.ip) + '</div>';
+    }).join('') : '<div class="dim">Nothing queued. Your factories are idle.</div>') + '</div></section>';
+    return html;
+  },
+  bind(body) {
+    const c = S.colonies[UI.colSel];
+    body.querySelectorAll('[data-col]').forEach(t => t.onclick = () => { UI.colSel = +t.dataset.col; renderPanel(true); });
+    body.querySelectorAll('[data-goto]').forEach(t => t.onclick = () => { const b = S.bodies[+t.dataset.goto]; focusSys(b.sys); const p = Sim.bodyPos(S, b); centerOn(p[0], p[1], 1 / 3e6); select({ k: 'body', id: b.id }); if (window.innerWidth < 760) openPanel(null); });
+    body.querySelectorAll('[data-q]').forEach(t => t.onclick = () => { Sim.cmd.queueInst(S, PLAYER, c.id, t.dataset.q, +t.dataset.n); renderPanel(true); });
+    const sq = body.querySelector('#stnQ'); if (sq) sq.onclick = () => { const v = +body.querySelector('#stnSel').value; if (v) { Sim.cmd.queueStation(S, PLAYER, c.id, v, 1); renderPanel(true); } };
+    const shq = body.querySelector('#shipQ'); if (shq) shq.onclick = () => { const v = +body.querySelector('#shipSel').value; const n = Math.max(1, Math.min(20, +body.querySelector('#shipN').value || 1)); if (v) { const d = S.designs[v]; if (d.stats.mass > Sim.maxHull(P())) toast(d.name + ' exceeds our maximum hull size. Research Shipbuilding.', 'bad'); Sim.cmd.queueShip(S, PLAYER, c.id, v, n); renderPanel(true); } };
+    body.querySelectorAll('[data-cq-up]').forEach(t => t.onclick = () => { Sim.cmd.moveQueue(S, PLAYER, 'queue', +t.dataset.cqUp, -1); renderPanel(true); });
+    body.querySelectorAll('[data-cq-dn]').forEach(t => t.onclick = () => { Sim.cmd.moveQueue(S, PLAYER, 'queue', +t.dataset.cqDn, 1); renderPanel(true); });
+    body.querySelectorAll('[data-cq-x]').forEach(t => t.onclick = () => { Sim.cmd.removeQueue(S, PLAYER, 'queue', +t.dataset.cqX); renderPanel(true); });
+    body.querySelectorAll('[data-sq-up]').forEach(t => t.onclick = () => { Sim.cmd.moveQueue(S, PLAYER, 'shipQueue', +t.dataset.sqUp, -1); renderPanel(true); });
+    body.querySelectorAll('[data-sq-x]').forEach(t => t.onclick = () => { Sim.cmd.removeQueue(S, PLAYER, 'shipQueue', +t.dataset.sqX); renderPanel(true); });
+  },
+};
+
+/* Fleets */
+PANELS.fleets = {
+  title: 'Fleets',
+  html() {
+    const fl = Object.values(S.fleets).filter(f => f.emp === PLAYER);
+    const bySys = {}; for (const f of fl) (bySys[f.sys] = bySys[f.sys] || []).push(f);
+    return Object.keys(bySys).map(sid => '<section><div class="sechead"><h3>' + esc(S.systems[sid].name) + '</h3></div><table><tbody>' + bySys[sid].map(f => {
+      const fs = fleetStatus(f); const stn = Sim.isStationFleet(S, f);
+      const flags = []; if (!stn && fs.fuel < 0.25) flags.push('<span class="pill bad">low fuel</span>'); if (fs.hp < 0.6) flags.push('<span class="pill warn">damaged</span>'); if (fs.ammo === 0) flags.push('<span class="pill warn">no missiles</span>');
+      return '<tr class="click' + (UI.fleet === f.id ? ' on' : '') + '" data-fl="' + f.id + '"><td><b>' + esc(f.name) + '</b> ' + flags.join(' ') + '<div class="dim" style="font-size:12px">' + (f.orders.length ? esc(Sim.orderLabel(S, f.orders[0])) + (f.orders.length > 1 ? ' +' + (f.orders.length - 1) : '') : stn ? 'Orbital defense' : 'Idle') + '</div></td><td class="r m">' + f.ships.length + ' ship' + (f.ships.length > 1 ? 's' : '') + '</td><td class="r m">' + (stn ? '–' : fmtSpd(Sim.fleetSpeed(S, f))) + '</td></tr>';
+    }).join('') + '</tbody></table></section>').join('') || '<p class="dim">No fleets.</p>';
+  },
+  bind(body) { body.querySelectorAll('[data-fl]').forEach(t => t.onclick = () => { const f = S.fleets[+t.dataset.fl]; focusSys(f.sys); centerOn(f.x, f.y); select({ k: 'fleet', id: f.id }); if (window.innerWidth < 760) openPanel(null); else renderPanel(true); }); },
+};
+
+/* Research */
+PANELS.research = {
+  title: 'Research',
+  html() {
+    const e = P(); const rp = e.rates.rp;
+    let t = 0; const eta = {};
+    for (const l of e.research) { if (e.tech[l] >= Sim.TECH_MAX) continue; t += (Sim.techCost(l, e.tech[l]) - (e.rprog[l] || 0)) / Math.max(1, rp) * YEAR; eta[l] = t; }
+    let html = '<section><div class="sechead"><h3>Queue</h3><span class="dim">' + fmtN(rp) + ' research/yr' + (e.rpBank > 1 ? ' · ' + fmtN(e.rpBank) + ' banked' : '') + '</span></div>';
+    html += e.research.length ? '<div class="qlist">' + e.research.map((l, i) => '<div class="qi"><span>' + (i + 1) + '. ' + Sim.TECHS[l].name + ' ' + (e.tech[l] + 1) + ' <span class="dim">· ' + fmtDur(eta[l] || 0) + '</span></span><span class="row" style="gap:4px"><button class="sm ghost" data-up="' + l + '">↑</button><button class="sm ghost" data-rx="' + l + '">✕</button></span>' + bar(e.rprog[l] || 0, Sim.techCost(l, e.tech[l])) + '</div>').join('') + '</div>' : '<div class="warn">No research queued. Pick a field below.</div>';
+    html += '</section><section><div class="sechead"><h3>Fields</h3><span class="dim">Each level is roughly +30% to its stat. Designs keep the tech they were drawn with.</span></div><div class="techs">' + Sim.TECH_ORDER.map(l => {
+      const lv = e.tech[l]; const q = e.research.indexOf(l); const max = lv >= Sim.TECH_MAX;
+      return '<div class="tech' + (q >= 0 ? ' q' : '') + '"><div class="row"><b>' + Sim.TECHS[l].name + '</b><span class="sp"></span><div class="pips">' + [1, 2, 3, 4, 5].map(i => '<i class="' + (i <= lv ? 'on' : '') + '"></i>').join('') + '</div></div><div class="dim" style="font-size:12.5px">' + Sim.TECHS[l].desc + '</div>' +
+        (max ? '<div class="good" style="font-size:12.5px">Fully researched</div>' : '<div class="row" style="font-size:12.5px"><span class="m">Level ' + (lv + 1) + ': ' + fmtN(Sim.techCost(l, lv)) + ' RP</span><span class="sp"></span>' + (q >= 0 ? '<span class="pill">#' + (q + 1) + ' in queue</span>' : '<button class="sm" data-rq="' + l + '">Queue</button><button class="sm pri" data-rf="' + l + '">Next</button>') + '</div>' + bar(e.rprog[l] || 0, Sim.techCost(l, lv))) + '</div>';
+    }).join('') + '</div></section>';
+    return html;
+  },
+  bind(body) {
+    body.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => { Sim.cmd.research(S, PLAYER, b.dataset.rq); renderPanel(true); });
+    body.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { Sim.cmd.research(S, PLAYER, b.dataset.rf, true); renderPanel(true); });
+    body.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => { Sim.cmd.unresearch(S, PLAYER, b.dataset.rx); renderPanel(true); });
+    body.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const e = P(); const i = e.research.indexOf(b.dataset.up); if (i > 0) { [e.research[i - 1], e.research[i]] = [e.research[i], e.research[i - 1]]; } renderPanel(true); });
+  },
+};
+
+/* Ship designs */
+function newDraft(from) {
+  const e = P();
+  if (from) return { name: from.name + (from.tech && techSum(from.tech) < techSum(e.tech) ? ' (refit)' : ' copy'), comps: Object.assign({}, from.comps), base: from.id };
+  return { name: 'New class', comps: { engine: 4, fuel: 3, armor: 6, laser: 2, sensor: 1 } };
+}
+function techSum(t) { return Sim.TECH_ORDER.reduce((s, k) => s + (t[k] || 0), 0); }
+function compSummary(k, t) {
+  const s = Sim.COMP[k].stat(t);
+  switch (k) {
+    case 'engine': return fmtN(s.thrust) + ' thrust';
+    case 'fuel': return '50 fuel';
+    case 'armor': return fmtN(s.armor) + ' armor';
+    case 'shield': return fmtN(s.shield) + ' shield, ' + s.regen.toFixed(2) + '/s regen';
+    case 'laser': return fmtN(s.dmg, 1) + ' dmg · ' + fmtDist(s.range) + ' · every ' + s.reload + ' s';
+    case 'railgun': return s.shots + '×' + fmtN(s.dmg, 1) + ' dmg · ' + fmtDist(s.range) + ' · every ' + s.reload + ' s';
+    case 'launcher': return fmtN(s.dmg, 1) + ' dmg · ' + fmtDist(s.range) + ' · ' + fmtSpd(s.speed) + ' · every ' + s.reload.toFixed(0) + ' s';
+    case 'magazine': return '12 missiles';
+    case 'pd': return Math.round(s.pdChance * 100) + '% intercept, 1 shot / 5 s';
+    case 'sensor': return fmtN(s.sensor, 1) + 'M km vs 1,000 t';
+    case 'survey': return s.survey.toFixed(1) + ' survey/day';
+    case 'colony': return fmtN(s.colonists, 1) + 'M colonists';
+    case 'troops': return fmtN(s.troops) + ' troops';
+  }
+  return '';
+}
+PANELS.designs = {
+  title: 'Ship designs',
+  html() {
+    const e = P();
+    if (!UI.draft) UI.draft = newDraft(S.designs[e.roleDesign.frigate]);
+    const ds = e.designs.map(id => S.designs[id]);
+    const showObs = UI.showObs;
+    const list = '<div class="dlist">' + ds.filter(d => showObs || !d.obsolete).map(d => '<button class="' + (UI.designSel === d.id ? 'on' : '') + '" data-ds="' + d.id + '"><span>' + esc(d.name) + (d.obsolete ? ' <span class="faint">(obsolete)</span>' : '') + '<div class="dim" style="font-size:11.5px">' + (d.stats.station ? 'Station' : fmtSpd(d.stats.speed)) + ' · ' + fmtN(d.stats.mass) + ' t</div></span>' + (techSum(d.tech) < techSum(e.tech) ? '<span class="pill" title="Tech has improved since this was drawn">refit?</span>' : '') + '</button>').join('') +
+      '</div><label class="row dim" style="font-size:12.5px;margin-top:8px"><input type="checkbox" id="showObs"' + (showObs ? ' checked' : '') + '> Show obsolete</label>';
+    const dr = UI.draft; const st = Sim.designStats(dr.comps, e.tech); const cap = Sim.maxHull(e);
+    const yards = Object.values(S.colonies).filter(c => c.emp === PLAYER && c.inst.shipyard > 0);
+    const bpRate = yards.length ? Math.max(...yards.map(c => Sim.colonyOutput(S, c).bp)) : 0;
+    const warns = [];
+    if (st.mass > cap) warns.push('<div class="bad">Hull of ' + fmtN(st.mass) + ' t exceeds our yards\' limit of ' + fmtN(cap) + ' t. Research Shipbuilding or trim the design.</div>');
+    if (!st.station && !dr.comps.fuel) warns.push('<div class="warn">No fuel tanks: this ship will crawl once it leaves port.</div>');
+    if (dr.comps.launcher && !dr.comps.magazine) warns.push('<div class="warn">Launchers without magazines have nothing to fire.</div>');
+    if (dr.comps.shield && !e.tech.shields) warns.push('<div class="bad">Shield generators need Shields 1.</div>');
+    if (st.station) warns.push('<div class="dim">No engines: this is an orbital station, built with industry at any colony.</div>');
+    const role = dr.comps.colony ? 'colony ship' : dr.comps.survey ? 'survey ship' : dr.comps.troops ? 'troop transport' : st.station ? 'station' : st.armed ? 'warship' : 'auxiliary';
+    const designer = '<div><div class="row" style="margin-bottom:10px"><input id="dname" value="' + esc(dr.name) + '" style="flex:1;font-family:var(--f-d);font-size:17px" aria-label="Class name"><span class="pill">' + role + '</span></div>' +
+      '<div class="row" style="margin-bottom:10px;gap:6px"><span class="dim" style="font-size:12.5px">Start from:</span>' + Object.keys(Sim.TEMPLATES).map(r => '<button class="sm ghost" data-tpl="' + r + '">' + r[0].toUpperCase() + r.slice(1) + '</button>').join('') + '</div>' +
+      '<div class="statgrid" style="margin-bottom:12px">' +
+      [['Mass', fmtN(st.mass) + ' t', st.mass > cap ? 'bad' : ''], ['Speed', st.station ? 'station' : fmtSpd(st.speed)], ['Endurance', st.station ? '–' : fmtDur(st.endurance * DAY) + ' burn'], ['Range', st.station ? '–' : fmtDist(st.speed * st.endurance * DAY)],
+        ['Shields', fmtN(st.shield)], ['Armor', fmtN(st.armor)], ['Hull', fmtN(st.structure)], ['Firepower', fmtN(st.dps, 1) + ' dmg/s'],
+        ['Weapon reach', st.maxRange ? fmtDist(st.maxRange) : '–'], ['Sensors', fmtN(Sim.shipSensor ? 0.5 + st.sensor : st.sensor, 1) + 'M km'], ['Build points', fmtN(st.bp)], ['Build time', bpRate ? fmtDur(st.bp / bpRate * YEAR) : 'no yard']].map(([l, v, c]) => '<div class="stat"><div class="l">' + l + '</div><div class="v ' + (c || '') + '">' + v + '</div></div>').join('') + '</div>' +
+      '<div style="font-size:12.5px;margin-bottom:6px">Cost: ' + costStr(st.cost) + '</div>' + warns.join('') +
+      '<div class="isec">' + Sim.COMP_ORDER.map(k => { const c = Sim.COMP[k]; const locked = c.req && !e.tech[c.req]; return '<div class="comp"' + (locked ? ' style="opacity:.5"' : '') + '><div><b>' + c.name + '</b> <span class="faint m">' + c.mass + ' t</span> <span class="m" style="font-size:11.5px">' + compSummary(k, e.tech) + '</span></div><div class="d">' + c.desc + (locked ? ' Requires Shields 1.' : '') + '</div><div class="stepper"><button data-dc="' + k + '" data-d="-1" aria-label="Fewer">−</button><input data-dn="' + k + '" type="number" min="0" max="200" value="' + (dr.comps[k] || 0) + '"' + (locked ? ' disabled' : '') + '><button data-dc="' + k + '" data-d="1" aria-label="More"' + (locked ? ' disabled' : '') + '>+</button></div></div>'; }).join('') + '</div>' +
+      '<div class="row" style="margin-top:12px;position:sticky;bottom:-14px;background:rgba(9,15,23,.97);padding:10px 0"><button class="pri" id="dsave"' + (st.mass > 20 + 30 ? '' : ' disabled') + '>Save design</button><span class="sp"></span>' + (yards.length && !st.station ? '<select id="dyard">' + yards.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') + '</select><button id="dbuild">Save and build</button>' : '') + '</div></div>';
+    let selInfo = '';
+    if (UI.designSel && S.designs[UI.designSel]) {
+      const d = S.designs[UI.designSel];
+      selInfo = '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + esc(d.name) + '</b><span class="sp"></span><button class="sm" data-edit="' + d.id + '">' + (techSum(d.tech) < techSum(e.tech) ? 'Refit with new tech' : 'Copy to designer') + '</button><button class="sm ghost" data-obs="' + d.id + '">' + (d.obsolete ? 'Restore' : 'Mark obsolete') + '</button></div><div class="dim" style="font-size:12.5px;margin-top:4px">' + Sim.COMP_ORDER.filter(k => d.comps[k]).map(k => d.comps[k] + '× ' + Sim.COMP[k].name).join(', ') + '</div></div>';
+    }
+    return '<div class="dz"><div>' + list + '</div><div>' + selInfo + designer + '</div></div>';
+  },
+  bind(body) {
+    const e = P(); const dr = UI.draft;
+    body.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { UI.designSel = +b.dataset.ds; renderPanel(true); });
+    const so = body.querySelector('#showObs'); so.onchange = () => { UI.showObs = so.checked; renderPanel(true); };
+    body.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { UI.draft = newDraft(S.designs[+b.dataset.edit]); renderPanel(true); });
+    body.querySelectorAll('[data-obs]').forEach(b => b.onclick = () => { const d = S.designs[+b.dataset.obs]; Sim.cmd.obsolete(S, d.id, !d.obsolete); renderPanel(true); });
+    body.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { UI.draft = { name: 'New ' + b.dataset.tpl, comps: Sim.templateComps(e, b.dataset.tpl) }; renderPanel(true); });
+    body.querySelector('#dname').oninput = ev => dr.name = ev.target.value;
+    body.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => { const k = b.dataset.dc; dr.comps[k] = Math.max(0, Math.min(200, (dr.comps[k] || 0) + +b.dataset.d)); renderPanel(true); });
+    body.querySelectorAll('[data-dn]').forEach(i => i.onchange = () => { dr.comps[i.dataset.dn] = Math.max(0, Math.min(200, Math.round(+i.value || 0))); renderPanel(true); });
+    const save = () => { const comps = {}; for (const k in dr.comps) if (dr.comps[k] > 0) comps[k] = dr.comps[k]; if (comps.shield && !e.tech.shields) delete comps.shield; const d = Sim.cmd.design(S, PLAYER, (dr.name || 'New class').trim().slice(0, 40), comps); if (dr.base && S.designs[dr.base]) Sim.cmd.obsolete(S, dr.base, true); UI.designSel = d.id; toast('Design ' + d.name + ' saved.', 'good'); return d; };
+    body.querySelector('#dsave').onclick = () => { save(); renderPanel(true); };
+    const bb = body.querySelector('#dbuild'); if (bb) bb.onclick = () => { const d = save(); Sim.cmd.queueShip(S, PLAYER, +body.querySelector('#dyard').value, d.id, 1); toast(d.name + ' queued at the shipyard.', ''); renderPanel(true); };
+  },
+  static: true,
+};
+
+/* Log */
+PANELS.log = {
+  title: 'Event log',
+  html() {
+    const F = { all: null, combat: ['loss', 'kill', 'contact'], empire: ['research', 'build', 'colony'], explore: ['explore', 'survey', 'ruins'] };
+    const f = F[UI.logFilter];
+    const items = S.log.filter(e => e.emp === PLAYER && (!f || f.includes(e.type))).slice(-200).reverse();
+    return '<div class="seg" style="margin-bottom:10px">' + Object.keys(F).map(k => '<button data-lf="' + k + '" class="' + (UI.logFilter === k ? 'on' : '') + '">' + k[0].toUpperCase() + k.slice(1) + '</button>').join('') + '</div><table><tbody>' + items.map(e => '<tr' + (e.sys ? ' class="click" data-ls="' + e.sys + '"' : '') + '><td class="m dim" style="white-space:nowrap;vertical-align:top">' + fmtDate(e.t, true) + '</td><td class="' + ({ loss: 'bad', kill: 'good', contact: 'foe', ruins: '', colony: 'good' }[e.type] || '') + '"' + (e.type === 'ruins' ? ' style="color:var(--relic)"' : '') + '>' + esc(e.msg) + '</td></tr>').join('') + '</tbody></table>';
+  },
+  bind(body) {
+    body.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { UI.logFilter = b.dataset.lf; renderPanel(true); });
+    body.querySelectorAll('[data-ls]').forEach(t => t.onclick = () => { focusSys(+t.dataset.ls); if (window.innerWidth < 760) openPanel(null); });
+  },
+};
+
+/* ---------- objectives ---------- */
+const OBJ = [
+  ['Queue research', e => e.research.length > 0 || techSum(e.tech) > 0],
+  ['Queue new construction at Earth', e => e.queue.length > 0 || e.stats.built > 0],
+  ['Survey a neighbouring system', e => Object.values(e.known).filter(k => k.surveyed).length >= 2],
+  ['Found a colony or outpost', e => Object.values(S.colonies).filter(c => c.emp === PLAYER).length >= 2],
+  ['Draw a new ship class', e => e.designs.length > 7],
+  ['Locate the rival empire', e => Object.keys(e.knownCol).some(id => S.colonies[id] && S.colonies[id].emp === RIVAL) || Object.values(e.contacts).some(c => c.emp === RIVAL)],
+  ['Excavate precursor ruins', e => Object.values(S.bodies).some(b => b.ruinsTaken && Object.values(S.colonies).some(c => c.body === b.id && c.emp === PLAYER)) || UI.ruinsDone],
+  ['Capture the rival homeworld', () => S.over && S.over.win],
+];
+function renderObj() {
+  const box = $('#obj'); if (!S) { box.hidden = true; return; }
+  const e = P(); const done = OBJ.map(o => o[1](e));
+  if (S.log.some(l => l.emp === PLAYER && l.type === 'ruins' && /excavated/.test(l.msg))) UI.ruinsDone = true;
+  const n = done.filter(Boolean).length;
+  box.hidden = UI.objHidden;
+  box.innerHTML = '<div class="t"><span>Objectives</span><span class="dim" style="font-size:12px">' + n + '/' + OBJ.length + '</span><span class="sp"></span><button class="sm ghost" id="objT">' + (UI.objOpen ? 'Hide' : 'Show') + '</button><button class="sm ghost" id="objX" aria-label="Dismiss">✕</button></div>' + (UI.objOpen ? '<ul>' + OBJ.map((o, i) => '<li class="' + (done[i] ? 'done' : '') + '"><span class="c"></span><span>' + o[0] + '</span></li>').join('') + '</ul><div class="faint" style="margin-top:6px">Need help? Menu → How to play.</div>' : '');
+  $('#objT').onclick = () => { UI.objOpen = !UI.objOpen; renderObj(); };
+  $('#objX').onclick = () => { UI.objHidden = true; renderObj(); };
+}
+
+/* ---------- modals ---------- */
+function modal(html, wide) { const m = $('#modal'); m.hidden = false; m.innerHTML = '<div class="box' + (wide ? ' wide' : '') + '">' + html + '</div>'; return m; }
+function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
+function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+function saveLocal(quiet) {
+  if (!S) return false;
+  try { localStorage.setItem(SAVE_KEY, Sim.serialize(S)); UI.lastSave = performance.now(); if (!quiet) toast('Game saved in this browser.', 'good'); return true; }
+  catch (e) { if (!quiet) toast('Could not save in this browser. Use Export instead.', 'bad'); return false; }
+}
+function loadState(str) {
+  const st = Sim.deserialize(str); if (!st || !st.systems || !st.empires) throw new Error('bad save');
+  S = st; UI.lastSeq = S.seq || 0; UI.cams = {}; UI.sel = null; UI.fleet = null; UI.draft = null; UI.sysId = S.empires[PLAYER].homeSys;
+  UI.panel = null; $('#panel').hidden = true; setRail(); setView('system'); setPaused(true); renderInsp(true);
+  setTimeout(homeView, 0);
+}
+function homeView() { const e = P(); const b = S.bodies[e.home]; UI.sysId = b.sys; const c = cam(); const p = Sim.bodyPos(S, b); c.x = p[0] * 0.5; c.y = p[1] * 0.5; c.s = Math.min(W, H) / 2 / (1.9 * AU); }
+function heroCanvas(el) {
+  const c = el; const r = c.getBoundingClientRect(); const d = Math.min(2, devicePixelRatio || 1); c.width = r.width * d; c.height = r.height * d; const x = c.getContext('2d'); x.scale(d, d);
+  const w = r.width, h = r.height; x.fillStyle = '#03060a'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) { x.globalAlpha = Math.random() * 0.7; x.fillStyle = '#d6e6ff'; x.fillRect(Math.random() * w, Math.random() * h, 1, 1); }
+  x.globalAlpha = 1; const cx = w * 0.82, cy = h * 0.5;
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, h * 0.9); g.addColorStop(0, '#fff6e2'); g.addColorStop(0.08, '#ffd99a'); g.addColorStop(0.3, 'rgba(255,170,90,.18)'); g.addColorStop(1, 'transparent');
+  x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.strokeStyle = 'rgba(109,143,176,.35)'; x.lineWidth = 1;
+  [0.35, 0.6, 0.95, 1.4, 2.0].forEach((k, i) => { x.beginPath(); x.ellipse(cx, cy, h * k, h * k * 0.38, -0.12, 0, 6.2832); x.stroke(); const a = 2.2 + i * 0.7; x.fillStyle = ['#b9927a', '#c7a77f', '#6fd0b0', '#c7a77f', '#d9a768'][i]; x.beginPath(); const px = cx + Math.cos(a) * h * k * Math.cos(-0.12) - Math.sin(a) * h * k * 0.38 * Math.sin(-0.12), py = cy + Math.cos(a) * h * k * Math.sin(-0.12) + Math.sin(a) * h * k * 0.38 * Math.cos(-0.12); x.arc(px, py, i === 4 ? 6 : 3.2, 0, 6.2832); x.fill(); });
+  x.fillStyle = '#5fd4ff'; x.beginPath(); x.moveTo(w * 0.47, h * 0.3); x.lineTo(w * 0.47 + 9, h * 0.3 + 4); x.lineTo(w * 0.47, h * 0.3 + 8); x.closePath(); x.fill();
+  x.strokeStyle = 'rgba(95,212,255,.5)'; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(w * 0.47 + 10, h * 0.3 + 4); x.lineTo(w * 0.62, h * 0.38); x.stroke();
+}
+function showTitle() {
+  const m = modal('<div class="title-hero"><canvas></canvas><h1>PERIHELION</h1><p>A game of empire among the stars</p></div>' +
+    '<div class="form"><label for="ng-name">Your empire</label><input id="ng-name" value="Terran Commonwealth"><label for="ng-rival">Rival</label><input id="ng-rival" value="Vashti Hegemony">' +
+    '<label for="ng-diff">Difficulty</label><select id="ng-diff"><option value="easy">Relaxed: rival builds slower, attacks later</option><option value="normal" selected>Standard</option><option value="hard">Hard: rival out-produces you</option></select>' +
+    '<label for="ng-size">Galaxy</label><select id="ng-size"><option value="12">Compact (12 systems)</option><option value="16" selected>Standard (16 systems)</option><option value="22">Large (22 systems)</option></select>' +
+    '<label for="ng-seed">Seed</label><input id="ng-seed" type="number" value="' + Math.floor(Math.random() * 1e6) + '"></div>' +
+    '<div class="row" style="margin-top:18px"><button class="pri" id="ng-go">New game</button>' + (hasSave() ? '<button id="ng-cont">Continue saved game</button>' : '') + '<button id="ng-imp">Import save</button><span class="sp"></span><button class="ghost" id="ng-help">How to play</button></div>', false);
+  heroCanvas(m.querySelector('canvas'));
+  $('#ng-go').onclick = () => {
+    S = Sim.newGame({ seed: +$('#ng-seed').value || 1, playerName: $('#ng-name').value.trim() || 'Terran Commonwealth', rivalName: $('#ng-rival').value.trim() || 'Vashti Hegemony', difficulty: $('#ng-diff').value, systems: +$('#ng-size').value });
+    UI.lastSeq = S.seq || 0; UI.cams = {}; UI.sysId = S.ids.sol; UI.sel = null; UI.fleet = null; UI.draft = null; UI.objHidden = false;
+    closeModal(); setView('system'); setPaused(true); renderObj(); setTimeout(homeView, 0);
+    toast('Game is paused. Queue research and construction, send your survey groups out, then press play.', 'good');
+  };
+  const c = $('#ng-cont'); if (c) c.onclick = () => { try { loadState(localStorage.getItem(SAVE_KEY)); closeModal(); } catch (e) { toast('That save could not be read.', 'bad'); } };
+  $('#ng-imp').onclick = () => showImport();
+  $('#ng-help').onclick = () => showHelp(showTitle);
+}
+function showMenu() {
+  setPaused(true);
+  modal('<div class="row"><h2>Menu</h2><span class="sp"></span><button class="ghost" id="mx" aria-label="Close">✕</button></div>' +
+    '<div class="act" style="margin:14px 0"><button class="pri" id="m-save">Save in browser</button><button id="m-load"' + (hasSave() ? '' : ' disabled') + '>Load browser save</button><button id="m-exp">Export save</button><button id="m-imp">Import save</button><button id="m-help">How to play</button><button class="danger" id="m-new">New game</button></div>' +
+    '<h3>Settings</h3><div class="form" style="margin-top:8px"><label for="s-ap">Auto-pause</label><label class="row"><input type="checkbox" id="s-ap"' + (UI.autoPause ? ' checked' : '') + '> Pause on hostile contact, colony events and ruins</label>' +
+    '<label for="s-cs">Combat speed</label><select id="s-cs">' + [[10, '10 seconds per second'], [30, '30 seconds per second'], [60, '1 minute per second'], [300, '5 minutes per second'], [1e9, 'Never slow down']].map(([v, l]) => '<option value="' + v + '"' + (UI.combatSpeed === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+    '<p class="faint" style="font-size:12.5px;margin-top:16px">Autosaves to this browser every two minutes. Browser saves can be cleared by the browser; Export keeps a copy you control.</p>');
+  $('#mx').onclick = closeModal;
+  $('#m-save').onclick = () => saveLocal();
+  $('#m-load').onclick = () => { try { loadState(localStorage.getItem(SAVE_KEY)); closeModal(); toast('Save loaded.', 'good'); } catch (e) { toast('Could not load the save.', 'bad'); } };
+  $('#m-exp').onclick = () => showExport();
+  $('#m-imp').onclick = () => showImport();
+  $('#m-help').onclick = () => showHelp(showMenu);
+  $('#m-new').onclick = () => showTitle();
+  $('#s-ap').onchange = ev => UI.autoPause = ev.target.checked;
+  $('#s-cs').onchange = ev => UI.combatSpeed = +ev.target.value;
+}
+function showExport() {
+  const data = Sim.serialize(S);
+  modal('<div class="row"><h2>Export save</h2><span class="sp"></span><button class="ghost" id="mx">✕</button></div><p class="dim">Copy this text and keep it somewhere safe (a note or text file). Paste it into Import to resume.</p><textarea id="exp" readonly></textarea><div class="row" style="margin-top:10px"><button class="pri" id="cp">Copy to clipboard</button><span class="dim">' + fmtN(data.length / 1024) + ' KB</span></div>');
+  $('#exp').value = data; $('#mx').onclick = closeModal;
+  $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(data); toast('Save copied.', 'good'); } catch (e) { $('#exp').select(); toast('Select all and copy manually.', ''); } };
+}
+function showImport() {
+  modal('<div class="row"><h2>Import save</h2><span class="sp"></span><button class="ghost" id="mx">✕</button></div><p class="dim">Paste exported save text, or choose a saved file.</p><textarea id="imp" placeholder="Paste save here"></textarea><div class="row" style="margin-top:10px"><input type="file" id="impf" accept=".txt,.json,text/plain,application/json"><span class="sp"></span><button class="pri" id="impgo">Load</button></div>');
+  $('#mx').onclick = () => S ? closeModal() : showTitle();
+  $('#impf').onchange = async ev => { const f = ev.target.files[0]; if (f) $('#imp').value = await f.text(); };
+  $('#impgo').onclick = () => { try { loadState($('#imp').value.trim()); closeModal(); toast('Save loaded.', 'good'); } catch (e) { toast('That does not look like a Perihelion save.', 'bad'); } };
+}
+function showHelp(back) {
+  modal('<div class="row"><h2>How to play</h2><span class="sp"></span><button class="ghost" id="mx">✕</button></div><div class="help">' +
+    '<p>You lead an interplanetary nation in 2100. Expand across nearby stars, out-build and out-think the rival empire, and take its homeworld.</p>' +
+    '<h3>Time</h3><p>The game runs in real time at the speed you choose (space to pause, keys 1–7 for speed). When a hostile is detected, time pauses; during battle it slows so you can follow the fight.</p>' +
+    '<h3>Economy</h3><ul><li>Minerals go into one empire-wide stockpile. Mines extract whatever the world holds; accessibility sets the rate.</li><li>Industry from every colony builds the construction queue in order. Factories, mines and labs each need 2M workers. Automated mines and infrastructure need none.</li><li>Ships come from shipyard slipways, one ship per slipway at a time.</li><li>Colonists settle habitable worlds. Airless rocks become outposts; add infrastructure domes to let people live there. Migrants drift from crowded worlds to colonies with room.</li></ul>' +
+    '<h3>Exploration</h3><ul><li>Survey ships reveal a system\'s minerals and its jump points. Jumping through an unexplored point charts the system beyond.</li><li>Precursor ruins are guarded by sentinels. Destroy them, then bring a survey ship to the ruin world for a technology windfall.</li></ul>' +
+    '<h3>Ship design</h3><ul><li>Speed is thrust divided by mass: every armor plate slows you down.</li><li>Lasers reach far but weaken with range. Railguns hit hard up close. Missiles reach millions of km but magazines run dry and point defense shoots them down.</li><li>Designs keep the tech they were drawn with. After research, refit: copy the design and save it again.</li></ul>' +
+    '<h3>Combat</h3><ul><li>You only see what your sensors detect. Bigger ships are seen from further away.</li><li>Stance decides how a fleet maneuvers: Engage closes in, Standoff kites at maximum range (only works if you are faster), Hold stays put, Evade runs.</li><li>Damage hits shields, then armor, then knocks out internal components. Damaged ships repair at colonies with a shipyard. Fleets at any colony refuel and rearm.</li><li>To take a colony, clear its orbit of armed ships and stations, then land troop ships with more troops than its garrison.</li></ul>' +
+    '<h3>Controls</h3><ul><li>Click to select. Drag to pan, scroll or pinch to zoom. Right-click (or "Give order" then tap) to order the selected fleet.</li><li>The galaxy view (G) shows charted systems. "Send to system…" plots a route through explored jump points.</li></ul></div>', true);
+  $('#mx').onclick = () => back ? back() : closeModal();
+}
+function showOver() {
+  modal('<h2>' + (S.over.win ? 'Victory' : 'Defeat') + '</h2><p style="font-size:16px">' + esc(S.over.msg) + '</p><div class="kv" style="max-width:340px;margin:12px 0"><span>Date</span><span>' + fmtDate(S.time, true) + '</span><span>Ships built</span><span>' + P().stats.built + '</span><span>Enemy ships destroyed</span><span>' + P().stats.killed + '</span><span>Ships lost</span><span>' + P().stats.lost + '</span><span>Colonies</span><span>' + Object.values(S.colonies).filter(c => c.emp === PLAYER).length + '</span></div><div class="row"><button class="pri" id="ov-new">New game</button><button id="ov-keep">Keep looking</button></div>');
+  $('#ov-new').onclick = showTitle; $('#ov-keep').onclick = closeModal;
+}
+$('#menuBtn').onclick = () => S ? showMenu() : showTitle();
+
+/* ---------- loop ---------- */
+let last = performance.now(), uiTick = 0, saveTick = 0;
+function frame(ts) {
+  const rdt = Math.min(0.1, Math.max(0, (ts - last) / 1000)); last = ts;
+  if (S && !UI.paused && !S.over) {
+    let sp = SPEEDS[UI.speed].v; const cs = Sim.combatState(S);
+    if (cs.state === 2) sp = Math.min(sp, UI.combatSpeed);
+    try { Sim.advance(S, sp * rdt, { stopOnInterrupt: true, maxSteps: 2500 }); } catch (err) { console.error(err); setPaused(true); toast('Simulation error: ' + err.message, 'bad'); }
+    processEvents(); handleInterrupt();
+  } else if (S && S.interrupt) { processEvents(); handleInterrupt(); }
+  draw();
+  uiTick += rdt; saveTick += rdt;
+  if (uiTick > 0.4 && S) { uiTick = 0; renderTop(); renderInsp(); renderPanel(); renderObj(); }
+  if (saveTick > 120 && S) { saveTick = 0; saveLocal(true); }
+  requestAnimationFrame(frame);
+}
+window.addEventListener('resize', resize);
+resize(); renderSpeeds(); setRail();
+showTitle();
+requestAnimationFrame(frame);
+window.__perihelion = { get S() { return S; }, UI, Sim };
+}
+
+</script>
+</body>
+</html>

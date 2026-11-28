@@ -1,0 +1,11 @@
+{
+  "name": "perihelion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A 4X game of empire among the stars, inspired by Aurora 4X.",
+  "scripts": {
+    "build": "python3 build.py",
+    "sim": "node test/run.js 12345 20",
+    "sim:idle": "node test/run.js 12345 15 idle"
+  }
+}

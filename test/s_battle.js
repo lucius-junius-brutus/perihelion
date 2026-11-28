@@ -1,0 +1,13 @@
+(() => { const { S, UI, Sim } = window.__perihelion;
+const sent = Object.values(S.fleets).find(f => f.emp === 2);
+const hf = Object.values(S.fleets).find(f => f.name === 'Home Fleet');
+const P = S.empires[0];
+P.known[sent.sys] = { surveyed: true, progress: 1 };
+for (const b of S.systems[sent.sys].bodies) S.bodies[b].surveyed[0] = 1;
+for (const j of S.systems[sent.sys].jps) P.jpKnown[j] = 1;
+hf.sys = sent.sys; hf.x = sent.x + 3.2e6; hf.y = sent.y + 1e6; hf.orbit = null;
+hf.orders = [{ type: 'attack', fleet: sent.id }]; hf.stance = 'standoff';
+UI.sysId = sent.sys; const c = UI.cams[sent.sys] = { x: sent.x + 1.2e6, y: sent.y + 4e5, s: 1 / 9000 };
+document.querySelector('[data-tab=system]').click();
+window.__sel = hf.id;
+})();
