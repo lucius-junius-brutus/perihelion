@@ -67,3 +67,13 @@ Still to look at:
 - Designer is dense for new players; consider role presets with sliders.
 - Toast volume during exploration.
 - Galaxy map could show rival strength and frontlines.
+
+## Seth's notes (Nov 28, 2026) → v0.3
+- Surveys now fly a route planet to planet (dwell 1.5 days ÷ survey strength per world); minerals appear as each world is visited. Survey ships skip worlds near known hostiles; if driven off they finish the survey from a distance.
+- Planet panel speaks plainly: "Livable: 51% as good as Earth", "Room for people", size in Earths, what the mining bars mean.
+- Send to system: fixed (opening the galaxy cleared the selected fleet). Picking a system plots the route and confirms it. Galaxy map fits the visible area.
+- Build menu: panels no longer re-render under the pointer; dropdown choices persist across refreshes (also fixes Quick orders).
+- Star glow no longer swallows close-in planets; each system opens zoomed to its planets.
+- Refit: "Upgrade to current tech" draws Mk II in one click, retires the old class and switches unstarted builds.
+- Combat: battle assessment (verdict, strength ratio, firepower/durability/reach/speed/point defense, tactical notes) in the enemy panel and beside Attack; live battle panel with Pause, Close in / Keep range / Hold, and Retreat; game pauses when an armed battle begins (setting).
+- Sentinels: no longer crawl at 60 km/s (they had no fuel), but are leashed to their ruin world.

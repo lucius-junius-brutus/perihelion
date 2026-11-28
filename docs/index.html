@@ -199,6 +199,9 @@ textarea{width:100%;min-height:140px;background:#08101a;border:1px solid var(--l
 #stage:has(#insp:not([hidden])) #toasts{right:calc(var(--insp) + 12px)}
 @media (max-width:760px){#stage:has(#insp:not([hidden])) #toasts{right:12px}}
 @media (max-width:760px){#toasts{z-index:2}}
+#battle{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;width:min(520px,calc(100% - 24px));background:rgba(12,18,27,.97);border:1px solid #6b2a3a;border-radius:12px;padding:10px 12px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:13px}
+#stage:has(#insp:not([hidden])) #battle{left:calc(50% - var(--insp) / 2)}
+@media (max-width:760px){#battle{bottom:8px}#stage:has(#insp:not([hidden])) #battle{left:50%;bottom:calc(52% + 8px)}}
 
 </style>
 </head>
@@ -225,6 +228,7 @@ textarea{width:100%;min-height:140px;background:#08101a;border:1px solid var(--l
     <div id="banner"></div>
     <div id="zoom"><button id="zin" title="Zoom in" aria-label="Zoom in">+</button><button id="zout" title="Zoom out" aria-label="Zoom out">−</button><button id="zfit" title="Whole system" aria-label="Fit system">◎</button><button id="zsel" title="Center on selected fleet (F)" aria-label="Center on fleet">⌖</button></div>
     <div id="obj" hidden></div>
+    <div id="battle" hidden></div>
     <div id="ctx" hidden></div>
     <div id="toasts"></div>
     <section id="panel" hidden><div class="phead"><h2></h2><span class="sp"></span><button class="ghost close" aria-label="Close panel">✕</button></div><div class="pbody"></div></section>
@@ -534,7 +538,7 @@ const alive = (S, sh, c) => Math.max(0, (D(S, sh).comps[c] || 0) - (sh.lost[c] |
 function shipSpeed(S, sh) {
   const d = D(S, sh); const st = d.stats; if (st.station) return 0;
   let sp = st.speed * (st.thrust > 0 ? alive(S, sh, 'engine') / d.comps.engine : 0);
-  if (sh.fuel <= 0) sp = Math.min(sp, 60);
+  if (sh.fuel <= 0 && !S.empires[sh.emp].monster) sp = Math.min(sp, 60);
   return sp;
 }
 function shipSensor(S, sh) { const d = D(S, sh); return 0.5 + alive(S, sh, 'sensor') * (d.stats.per.sensor ? d.stats.per.sensor.sensor : 0); }
@@ -904,9 +908,9 @@ function updateDetection(S) {
       for (const f of enemies) {
         const k = Math.sqrt(Math.max(50, fleetMass(S, f)) / 1000) * 1e6;
         if (src.some(s => dist(s[0], s[1], f.x, f.y) <= s[2] * k)) {
-          det[f.id] = 1;
+          det[f.id] = 1; const seenRecently = e.contacts[f.id] && S.time - e.contacts[f.id].t < 2 * DAY;
           e.contacts[f.id] = { x: f.x, y: f.y, t: S.time, sys: f.sys, n: f.ships.length, emp: f.emp, mass: fleetMass(S, f), str: fleetStrength(S, f), station: isStationFleet(S, f) };
-          if (!prev[f.id]) {
+          if (!prev[f.id] && !seenRecently) {
             const sysName = S.systems[f.sys].name;
             const armed = fleetArmed(S, f);
             ev(S, e.id, 'contact', 'Contact: ' + f.ships.length + ' ' + S.empires[f.emp].name + ' ship' + (f.ships.length > 1 ? 's' : '') + (armed ? '' : ' (unarmed)') + ' detected in ' + sysName + '.', { sys: f.sys, fleet: f.id, interrupt: armed || isStationFleet(S, f) });
@@ -1012,9 +1016,9 @@ function stepFleets(S, dt) {
     let tactical = null;
     if (o && o.type === 'attack') tactical = S.fleets[o.fleet];
     else if (!o && f.auto && sp > 0 && fleetArmed(S, f)) {
-      const r = e.monster ? 15e6 : 25e6;
+      const r = e.monster ? 12e6 : 25e6;
       const t = nearestThreat(S, f, r, false);
-      if (t && (!e.monster || !f.home || dist(...bodyPos(S, S.bodies[f.home]), t.x, t.y) < 20e6)) tactical = t;
+      if (t && (!e.monster || !f.home || dist(...bodyPos(S, S.bodies[f.home]), t.x, t.y) < 7e6)) tactical = t;
     }
     if (tactical && tactical.sys === f.sys && tactical.ships.length && sp > 0) {
       const tgt = orderTarget(S, f, { type: 'attack', fleet: tactical.id });
@@ -1034,13 +1038,14 @@ function stepFleets(S, dt) {
     }
     // evasive civilians flee from armed threats when idle or travelling
     if (f.stance === 'evade' && sp > 0 && !fleetArmed(S, f)) {
-      const t = nearestThreat(S, f, 2.5e6, true);
+      let t = nearestThreat(S, f, 12e6, true);
+      if (t && dist(f.x, f.y, t.x, t.y) > Math.max(2.5e6, fleetRanges(S, t).max * 1.3 + 1e6)) t = null;
       if (t) {
         f.orbit = null; moveAway(S, f, t.x, t.y, sp, dt); f._evade = (f._evade || 0) + dt;
-        if (f._evade > DAY && f.orders.length) { f.orders = []; f.autoSurvey = false; ev(S, f.emp, 'fleet', f.name + ' broke off its orders: armed hostiles block the way in ' + S.systems[f.sys].name + '.', { sys: f.sys, fleet: f.id }); if (e.ai) { e.ai.avoid = e.ai.avoid || {}; e.ai.avoid[f.sys] = 1; } }
+        if (f._evade > 6 * HOUR && f.orders.length) { f._evade = 0; if (f.orders[0].type === 'survey' && e.known[f.sys] && !e.known[f.sys].surveyed) completeSurvey(S, e, f, S.systems[f.sys], true); f.orders = []; f.avoidSys = f.sys; ev(S, f.emp, 'fleet', f.name + ' broke off its orders: armed hostiles block the way in ' + S.systems[f.sys].name + '.', { sys: f.sys, fleet: f.id }); if (e.ai) { e.ai.avoid = e.ai.avoid || {}; e.ai.avoid[f.sys] = 1; } }
         continue;
       }
-      f._evade = 0;
+      if (f._evade) f._evade = Math.max(0, f._evade - dt * 0.1);
     }
     // monsters return home
     if (e.monster && !o && f.home) { const b = S.bodies[f.home]; const p = bodyPos(S, b); if (dist(f.x, f.y, p[0], p[1]) > 1e5) { if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; continue; } }
@@ -1049,11 +1054,7 @@ function stepFleets(S, dt) {
       if (f.anchor != null && f.auto && sp > 0 && !e.monster) { const b = S.bodies[f.anchor]; if (b && b.sys === f.sys) { const p = bodyPos(S, b); if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; } }
       continue;
     }
-    if (o.type === 'survey') {
-      const k = e.known[f.sys]; if (k && k.surveyed) { f.orders.shift(); continue; }
-      if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; }
-      continue;
-    }
+    if (o.type === 'survey') { surveyStep(S, f, o, sp, dt); continue; }
     const tgt = orderTarget(S, f, o);
     if (!tgt) { f.orders.shift(); continue; }
     if (sp <= 0) { if (o.type !== 'attack') f.orders.shift(); continue; }
@@ -1159,27 +1160,42 @@ function dailyRuins(S) {
 }
 
 /* ---------- Survey ---------- */
-function dailySurvey(S) {
-  for (const fid in S.fleets) {
-    const f = S.fleets[fid]; const o = f.orders[0]; if (!o || o.type !== 'survey') continue;
-    const e = S.empires[f.emp]; const k = e.known[f.sys] || (e.known[f.sys] = { surveyed: false, progress: 0 });
-    if (k.surveyed) continue;
-    let pts = 0; for (const id of f.ships) { const sh = S.ships[id]; const d = D(S, sh); if (d.comps.survey) pts += d.stats.survey * alive(S, sh, 'survey') / d.comps.survey; }
-    if (!pts) { f.orders.shift(); ev(S, e.id, 'fleet', f.name + ' has no survey suite.', { sys: f.sys }); continue; }
-    const sys = S.systems[f.sys]; const need = 20 + 4 * sys.bodies.length;
-    k.progress += pts / need;
-    if (k.progress >= 1) {
-      k.surveyed = true; k.progress = 1;
-      for (const j of sys.jps) e.jpKnown[j] = 1;
-      for (const b of sys.bodies) S.bodies[b].surveyed[e.id] = 1;
-      const best = sys.bodies.map(b => S.bodies[b]).filter(b => b.hab > 0).sort((a, b) => b.hab - a.hab)[0];
-      ev(S, e.id, 'survey', 'Survey of ' + sys.name + ' complete: ' + sys.bodies.length + ' bodies, ' + sys.jps.length + ' jump point' + (sys.jps.length === 1 ? '' : 's') + '.' + (best ? ' ' + best.name + ' is habitable (' + Math.round(best.hab * 100) + '%).' : ''), { sys: sys.id, fleet: f.id });
-      for (const b of sys.bodies) { const bb = S.bodies[b]; if (bb.ruins && !bb.ruinsTaken) { if (!checkRuins(S, e, bb)) ev(S, e.id, 'ruins', 'Precursor ruins detected on ' + bb.name + '. Destroy the guardians, then bring a survey ship to ' + bb.name + ' to excavate.', { sys: sys.id }); } }
-      f.orders.shift();
-    }
+function surveyPower(S, f) { let pts = 0; for (const id of f.ships) { const sh = S.ships[id]; const d = D(S, sh); if (d.comps.survey) pts += d.stats.survey * alive(S, sh, 'survey') / d.comps.survey; } return pts; }
+function surveyTargets(S, e, sysId) { return S.systems[sysId].bodies.map(id => S.bodies[id]).filter(b => b.parent == null && !b.surveyed[e.id]); }
+function surveyStep(S, f, o, sp, dt) {
+  const e = S.empires[f.emp]; const k = e.known[f.sys] || (e.known[f.sys] = { surveyed: false, progress: 0 });
+  if (k.surveyed) { f.orders.shift(); return; }
+  const pw = surveyPower(S, f);
+  if (!pw) { f.orders.shift(); ev(S, e.id, 'fleet', f.name + ' has no working survey suite.', { sys: f.sys }); return; }
+  const sys = S.systems[f.sys]; const prim = sys.bodies.map(id => S.bodies[id]).filter(b => b.parent == null);
+  let t = o.body != null ? S.bodies[o.body] : null;
+  if (!t || t.surveyed[e.id] || t.sys !== f.sys) {
+    const threats = Object.values(e.contacts).filter(c => c.sys === f.sys && (c.str || 0) > 0 && S.time - c.t < 90 * DAY);
+    const left = surveyTargets(S, e, f.sys).filter(b => { const bp = bodyPos(S, b); return !threats.some(c => dist(c.x, c.y, bp[0], bp[1]) < 30e6); });
+    if (!left.length) { completeSurvey(S, e, f, sys, threats.length > 0); f.orders.shift(); return; }
+    let best = null, bd = Infinity; for (const b of left) { const p = bodyPos(S, b); const d = dist(f.x, f.y, p[0], p[1]); if (d < bd) { bd = d; best = b; } }
+    t = best; o.body = t.id; o.dwell = null;
   }
+  const p = bodyPos(S, t);
+  if (dist(f.x, f.y, p[0], p[1]) > 2e5) { f.orbit = null; moveToward(S, f, p[0], p[1], sp, dt); return; }
+  f.x = p[0]; f.y = p[1];
+  if (o.dwell == null) o.dwell = 1.5 * DAY / pw;
+  o.dwell -= dt; if (o.dwell > 0) return;
+  t.surveyed[e.id] = 1;
+  for (const id of sys.bodies) if (S.bodies[id].parent === t.id) S.bodies[id].surveyed[e.id] = 1;
+  k.progress = prim.filter(b => b.surveyed[e.id]).length / prim.length;
+  if (e.isPlayer && (t.hab >= 0.2 || (t.ruins && !t.ruinsTaken))) ev(S, e.id, 'survey', t.name + ' surveyed: ' + (t.ruins ? 'precursor ruins found!' : 'habitable (' + Math.round(t.hab * 100) + '% of Earth).'), { sys: sys.id });
+  o.body = null;
 }
-
+function completeSurvey(S, e, f, sys, guarded) {
+  const k = e.known[sys.id]; k.surveyed = true; k.progress = 1;
+  for (const j of sys.jps) e.jpKnown[j] = 1;
+  for (const b of sys.bodies) S.bodies[b].surveyed[e.id] = 1;
+  const best = sys.bodies.map(b => S.bodies[b]).filter(b => b.hab > 0).sort((a, b) => b.hab - a.hab)[0];
+  ev(S, e.id, 'survey', 'Survey of ' + sys.name + ' complete: ' + sys.bodies.length + ' bodies, ' + sys.jps.length + ' jump point' + (sys.jps.length === 1 ? '' : 's') + '.' + (guarded ? ' Some worlds were only observed from a distance: hostile ships guard them.' : '') + (best ? ' Best world: ' + best.name + ' (' + Math.round(best.hab * 100) + '% of Earth).' : ''), { sys: sys.id, fleet: f.id });
+  for (const b of sys.bodies) { const bb = S.bodies[b]; if (bb.ruins && !bb.ruinsTaken) { if (!checkRuins(S, e, bb)) ev(S, e.id, 'ruins', 'Precursor ruins detected on ' + bb.name + '. Destroy the guardians, then bring a survey ship to ' + bb.name + ' to excavate.', { sys: sys.id }); } }
+}
+function dailySurvey(S) { /* surveys now happen in flight: see surveyStep */ }
 /* ---------- Combat ---------- */
 function destroyShip(S, sh, killerEmp, quiet) {
   const f = S.fleets[sh.fleet]; const e = S.empires[sh.emp];
@@ -1334,11 +1350,54 @@ function combatState(S) {
       const d = dist(a.f.x, a.f.y, b.f.x, b.f.y);
       const canA = a.armed && d <= a.r * 1.05 + 2e5 && detected(S, a.f.emp, b.f);
       const canB = b.armed && d <= b.r * 1.05 + 2e5 && detected(S, b.f.emp, a.f);
-      if (canA || canB) { const pl = a.f.emp === PLAYER ? a : b.f.emp === PLAYER ? b : null; const foe = pl === a ? b : a; state = Math.max(state, pl && foe.armed ? 2 : 1); if (pl) player = true; }
+      if (canA || canB) { const pl = a.f.emp === PLAYER ? a : b.f.emp === PLAYER ? b : null; const foe = pl === a ? b : a; state = Math.max(state, pl && foe.armed && pl.armed ? 2 : 1); if (pl) player = true; }
       else { const thr = Math.max(a.armed ? a.r : 0, b.armed ? b.r : 0) + 2e5; const cs = a.sp + b.sp; if (cs > 0) safe = Math.min(safe, Math.max(0, d - thr) / cs); }
     }
   }
   return { state, safe: Math.max(5, safe), player };
+}
+
+/* ---------- Engagement assessment ---------- */
+function sideInfo(S, fleets) {
+  let str = 0, ships = 0, dps = 0, hp = 0, reachMin = Infinity, reachMax = 0, speed = Infinity, pd = 0, pdc = 0, mPerMin = 0, mDmg = 0, beamRange = 0;
+  for (const f of fleets) {
+    str += fleetStrength(S, f); const R = fleetRanges(S, f); if (R.max) { reachMax = Math.max(reachMax, R.max); reachMin = Math.min(reachMin, R.min); }
+    speed = Math.min(speed, isStationFleet(S, f) ? 0 : fleetSpeed(S, f));
+    for (const id of f.ships) {
+      const sh = S.ships[id]; const st = D(S, sh).stats; ships++; hp += sh.structure + sh.armor + sh.shield; if (shipArmed(S, sh)) dps += st.dps;
+      const n = alive(S, sh, 'pd'); pd += n; if (n) pdc = Math.max(pdc, st.pdChance);
+      const l = alive(S, sh, 'launcher'); if (l && sh.ammo > 0) { mPerMin += l * 60 / st.per.launcher.reload; mDmg = st.per.launcher.dmg; }
+      for (const w of ['laser', 'railgun']) if (alive(S, sh, w)) beamRange = Math.max(beamRange, st.per[w].range);
+    }
+  }
+  return { str, ships, dps, hp, reachMin: reachMin === Infinity ? 0 : reachMin, reachMax, speed: speed === Infinity ? 0 : speed, pd, pdc, mPerMin, mDmg, beamRange };
+}
+function assess(S, ours, theirs) {
+  const A = sideInfo(S, ours), B = sideInfo(S, theirs);
+  const ratio = B.str > 0 ? A.str / B.str : (A.str > 0 ? 99 : 1);
+  const notes = [];
+  let verdict;
+  if (!A.dps) verdict = 'We have no working weapons. Stay away.';
+  else if (!B.dps) verdict = 'They are unarmed. Easy prey.';
+  else if (ratio >= 2) verdict = 'Decisive advantage. Expect a clean win.';
+  else if (ratio >= 1.3) verdict = 'We are favored, but expect losses.';
+  else if (ratio >= 0.8) verdict = 'An even fight. Tactics will decide it.';
+  else if (ratio >= 0.45) verdict = 'They are stronger. Likely defeat unless tactics tip it.';
+  else verdict = 'Hopeless. Do not engage.';
+  if (A.reachMax && B.reachMax) {
+    if (A.reachMax > B.reachMax * 1.3 && A.speed > B.speed * 1.05) notes.push('We outrange and outrun them: Standoff stance lets us hit them while staying out of their reach.');
+    else if (A.reachMax > B.reachMax * 1.3) notes.push('We outrange them, but they are as fast as we are, so they can close the gap.');
+    if (B.reachMax > A.reachMax * 1.3 && B.speed >= A.speed) notes.push('They outrange us and can keep away: we will take fire before ours lands.');
+    else if (B.reachMax > A.reachMax * 1.3) notes.push('They outrange us. Engage stance closes the distance quickly; we are faster.');
+  }
+  if (B.mPerMin > 0) {
+    const pdPerMin = A.pd * 12 * A.pdc;
+    notes.push(pdPerMin >= B.mPerMin ? 'Our point defense can handle their missile volleys.' : 'Their missiles (~' + Math.round(B.mPerMin) + '/min) will overwhelm our point defense (~' + Math.round(pdPerMin) + ' kills/min).');
+  }
+  if (A.mPerMin > 0 && B.pd > 0) { const pdB = B.pd * 12 * B.pdc; if (pdB >= A.mPerMin) notes.push('Their point defense will shoot down most of our missiles.'); }
+  if (B.speed > A.speed * 1.1 && A.speed > 0) notes.push('They are faster: we cannot escape if this goes badly.');
+  else if (A.speed > B.speed * 1.1) notes.push('We are faster and can break off if needed.');
+  return { ratio, verdict, notes, A, B };
 }
 
 /* ---------- AI ---------- */
@@ -1385,15 +1444,15 @@ function aiTargets(S, e) {
 function autoSurvey(S, e, f, avoid) {
   const myFleets = Object.values(S.fleets).filter(g => g.emp === e.id);
   const k = e.known[f.sys];
+  if (f.avoidSys != null) avoid = Object.assign({}, avoid, { [f.avoidSys]: 1 });
   if (k && !k.surveyed && !avoid[f.sys]) { f.orders = [{ type: 'survey' }]; return 'survey'; }
   const claimed = new Set(myFleets.filter(g => g !== f).flatMap(g => g.orders.filter(o => o.type === 'jump').map(o => o.jp).concat(g._target ? [g._target] : [])));
   const here = S.systems[f.sys].jps.filter(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
-  if (here.length && !avoid[f.sys]) { f.orders = [{ type: 'jump', jp: here[0] }]; f._target = here[0]; return 'jump'; }
+  if (here.length) { f.orders = [{ type: 'jump', jp: here[0] }]; f._target = here[0]; return 'jump'; }
   let best = null, bl = Infinity;
   for (const sid in e.known) {
-    if (avoid[sid]) continue;
-    const needs = !e.known[sid].surveyed || S.systems[sid].jps.some(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
-    if (!needs) continue; const p = findPath(S, e, f.sys, +sid); if (p && p.length < bl && p.every(j => !avoid[S.jps[S.jps[j].dest].sys])) { bl = p.length; best = +sid; }
+    const needs = (!e.known[sid].surveyed && !avoid[sid]) || S.systems[sid].jps.some(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
+    if (!needs) continue; const p = findPath(S, e, f.sys, +sid); if (p && p.length < bl) { bl = p.length; best = +sid; }
   }
   if (best != null && best !== f.sys) { orderGoto(S, f, best, null); return 'move'; }
   const home = S.bodies[e.home];
@@ -1634,7 +1693,7 @@ const api = {
   newGame, step, advance, combatState, cmd, serialize, deserialize,
   designStats, maxHull, bodyPos, colonyAt, colonyCap, colonyReq, colonyEff, colonyOutput, habCap, garrison, computeRates,
   fleetSpeed, fleetRanges, fleetStrength, fleetArmed, fleetMass, fleetTroops, isStationFleet, shipSpeed, shipSensor, alive, shipArmed,
-  findPath, orderLabel, orderTarget, orderEndSys, detected, enemyFleetsIn, sensorSources, templateComps, canAfford, orbitContested,
+  findPath, orderLabel, assess, sideInfo, surveyPower, orderTarget, orderEndSys, detected, enemyFleetsIn, sensorSources, templateComps, canAfford, orbitContested,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1727,7 +1786,7 @@ function handleInterrupt() {
 /* ---------- camera ---------- */
 function cam(sysId) {
   sysId = sysId == null ? UI.sysId : sysId;
-  if (!UI.cams[sysId]) UI.cams[sysId] = { x: 0, y: 0, s: 1 / (sysId === S.ids.sol ? 0.012 * AU : 0.02 * AU) };
+  if (!UI.cams[sysId]) { const sys = S.systems[sysId]; const orb = sys.bodies.map(id => S.bodies[id]).filter(b => b.parent == null && b.type !== 'asteroid').map(b => b.orbit).sort((a, b) => a - b); const fit = orb.length ? orb[Math.max(0, Math.min(orb.length - 1, Math.ceil(orb.length * 0.6) - 1))] : AU; UI.cams[sysId] = { x: 0, y: 0, s: Math.min(W, H) / 2.4 / Math.max(fit, 0.05 * AU) }; }
   return UI.cams[sysId];
 }
 function focusSys(sysId, x, y) {
@@ -1796,7 +1855,8 @@ function drawSystem() {
   }
   ctx.setLineDash([]);
   // star
-  const sr = Math.max(6, 696000 * Math.sqrt(sys.mass) * c.s);
+  const inner = Math.min(...sys.bodies.map(id => S.bodies[id]).filter(b => b.parent == null).map(b => b.orbit * c.s), 1e9);
+  const sr = Math.max(Math.min(6, inner * 0.18), 696000 * Math.sqrt(sys.mass) * c.s);
   const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, sr * 4.5);
   g.addColorStop(0, sys.color); g.addColorStop(0.22, sys.color + 'cc'); g.addColorStop(0.5, sys.color + '22'); g.addColorStop(1, 'transparent');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, sr * 4.5, 0, 6.2832); ctx.fill();
@@ -1919,8 +1979,9 @@ function gTransform() {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const s of sysList) { x0 = Math.min(x0, s.gx); x1 = Math.max(x1, s.gx); y0 = Math.min(y0, s.gy); y1 = Math.max(y1, s.gy); }
   if (sysList.length < 2) { x0 -= 20; x1 += 20; y0 -= 12; y1 += 12; }
-  const pad = 70; const sc = Math.min((W - pad * 2) / Math.max(10, x1 - x0), (H - pad * 2) / Math.max(8, y1 - y0));
-  return { sc, ox: W / 2 - (x0 + x1) / 2 * sc, oy: H / 2 - (y0 + y1) / 2 * sc };
+  const ins = !$('#insp').hidden && W > 760 ? $('#insp').offsetWidth : 0; const UW = W - ins; const bot = !$('#battle').hidden ? 170 : 0;
+  const pad = 80; const sc = Math.min((UW - pad * 2) / Math.max(10, x1 - x0), (H - bot - pad * 2) / Math.max(8, y1 - y0));
+  return { sc, ox: UW / 2 - (x0 + x1) / 2 * sc, oy: (H - bot) / 2 + 20 - (y0 + y1) / 2 * sc };
 }
 function drawGalaxy() {
   const picks = UI.picks = [];
@@ -2006,7 +2067,8 @@ cv.addEventListener('pointerup', ev => {
   const now = performance.now(); const dbl = now - lastTap < 320; lastTap = now;
   if (UI.view === 'galaxy') {
     if (p) {
-      if (UI.galaxyPickFor && S.fleets[UI.galaxyPickFor]) { openCtx(x, y, p, ev.shiftKey); return; }
+      if (UI.galaxyPickFor && S.fleets[UI.galaxyPickFor]) { UI.fleet = UI.galaxyPickFor; openCtx(x, y, p, ev.shiftKey); return; }
+      if (UI.fleet && S.fleets[UI.fleet] && d.btn === 2) { openCtx(x, y, p, ev.shiftKey); return; }
       select({ k: 'sys', id: p.id }); if (dbl) { focusSys(p.id); }
     } else select(null);
     return;
@@ -2111,7 +2173,7 @@ function openCtx(x, y, p, shift) {
   box.hidden = false;
   const bw = box.offsetWidth, bh = box.offsetHeight;
   box.style.left = Math.min(x + 8, W - bw - 8) + 'px'; box.style.top = Math.min(y + 8, H - bh - 8) + 'px';
-  box.querySelectorAll('button').forEach(b => b.onclick = () => { const a = $('#ctxAppend').checked; UI.appendOrders = false; opts[+b.dataset.i].fn(a); hideCtx(); UI.orderMode = false; UI.galaxyPickFor = null; renderInsp(); });
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { const a = $('#ctxAppend').checked; UI.appendOrders = false; opts[+b.dataset.i].fn(a); hideCtx(); UI.orderMode = false; const picked = UI.galaxyPickFor; UI.galaxyPickFor = null; if (picked && S.fleets[picked]) { UI.sel = { k: 'fleet', id: picked }; const f = S.fleets[picked]; if (f.orders.length) toast(f.name + ': route plotted, ' + f.orders.filter(o => o.type === 'jump').length + ' jump' + (f.orders.filter(o => o.type === 'jump').length === 1 ? '' : 's') + ' to ' + S.systems[Sim.orderEndSys(S, f)].name + '.', 'good'); } renderInsp(true); });
   $('#ctxAppend').onchange = ev => UI.appendOrders = ev.target.checked;
 }
 
@@ -2125,9 +2187,11 @@ function select(sel) {
 function renderInsp(force) {
   const box = $('#insp');
   if (!S || !UI.sel) { box.hidden = true; return; }
-  if (!force && box.contains(document.activeElement) && document.activeElement.matches('input,select')) return;
+  if (!force && busy(box)) return;
   const html = inspHTML(); if (!html) { UI.sel = null; box.hidden = true; return; }
-  box.hidden = false; box.innerHTML = html; bindInsp();
+  box.hidden = false; const pb = box.querySelector('.pbody'); const st = pb ? pb.scrollTop : 0;
+  keepForm(box, () => { box.innerHTML = html; bindInsp(); });
+  const pb2 = box.querySelector('.pbody'); if (pb2) pb2.scrollTop = st;
 }
 function bar(v, max, cls) { const p = max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0; return '<div class="bar ' + (cls || '') + (p < 30 && cls === 'h' ? ' lo' : '') + '" title="' + Math.round(v) + ' / ' + Math.round(max) + '"><i style="width:' + p + '%"></i></div>'; }
 function fleetStatus(f) {
@@ -2149,7 +2213,9 @@ function inspHTML() {
       const R = Sim.fleetRanges(S, f);
       return '<div class="ihead"><div class="k" style="color:' + ECOL[f.emp] + '">' + esc(em.name) + '</div><h2>' + (em.monster ? 'Sentinel swarm' : esc(f.name)) + '</h2></div><div class="pbody">' + st +
         '<div class="kv"><span>Ships</span><span>' + f.ships.length + '</span><span>Largest hull</span><span>' + fmtN(Sim.fleetMass(S, f)) + ' t</span><span>Est. speed</span><span>' + fmtSpd(Sim.fleetSpeed(S, f)) + '</span><span>Weapon reach</span><span>' + (R.max ? fmtDist(R.max) : 'none seen') + '</span>' + (af && af.sys === f.sys ? '<span>Distance</span><span>' + fmtDist(Math.hypot(af.x - f.x, af.y - f.y)) + '</span>' : '') + '</div>' +
-        '<div class="isec"><div class="t">Identified classes</div>' + Object.entries(classes).map(([n, c]) => '<div class="row"><span>' + esc(n) + '</span><span class="sp"></span><span class="m">×' + c + '</span></div>').join('') + '</div>' + actFor({ k: 'fleet', id: f.id }) + '</div>';
+        '<div class="isec"><div class="t">Identified classes</div>' + Object.entries(classes).map(([n, c]) => '<div class="row"><span>' + esc(n) + '</span><span class="sp"></span><span class="m">×' + c + '</span></div>').join('') + '</div>' +
+        (() => { const mine = af && af.emp === PLAYER && !Sim.isStationFleet(S, af) ? [af] : Object.values(S.fleets).filter(g => g.emp === PLAYER && g.sys === f.sys && Sim.fleetArmed(S, g)); return assessHTML(mine, [f], mine.length === 1 ? 'If ' + esc(mine[0].name) + ' engages' : 'If all our armed fleets here engage'); })() +
+        actFor({ k: 'fleet', id: f.id }) + '</div>';
     }
     const fs = fleetStatus(f); const sp = Sim.fleetSpeed(S, f); const stn = Sim.isStationFleet(S, f);
     const others = Object.values(S.fleets).filter(g => g.emp === PLAYER && g.id !== f.id && g.sys === f.sys && Math.hypot(g.x - f.x, g.y - f.y) < 5e5);
@@ -2197,10 +2263,11 @@ function inspHTML() {
       colHtml = '<div class="isec"><div class="t">' + (own ? 'Our colony' : '<span class="foe">' + esc(S.empires[col.emp].name) + '</span>') + '</div><div class="kv"><span>Population</span><span>' + (col.pop > 0 ? fmtN(col.pop, 1) + 'M' : 'outpost') + '</span>' + (own ? '<span>Capacity</span><span>' + fmtN(Sim.colonyCap(S, col), 1) + 'M</span><span>Garrison</span><span>' + fmtN(Sim.garrison(S, col)) + '</span>' : '<span>Est. garrison</span><span>' + fmtN(Sim.garrison(S, col)) + '</span>') + '</div>' + (own ? '<div class="act" style="margin-top:8px"><button class="sm pri" id="bmanage">Manage colony</button></div>' : '') + '</div>';
     } else if (e.jpKnown && cap > 0) colHtml = '';
     return '<div class="ihead"><div class="k">' + esc(sys.name) + '</div><h2>' + esc(b.name) + '</h2><div class="dim" style="font-size:12.5px">' + typeName + '</div></div><div class="pbody">' +
-      '<div class="kv"><span>Orbit</span><span>' + fmtDist(b.orbit) + '</span><span>Year</span><span>' + fmtDur(b.period) + '</span><span>Radius</span><span>' + fmtN(b.radius) + ' km</span>' +
-      '<span>Habitability</span><span class="' + (b.hab >= 0.5 ? 'good' : '') + '">' + (b.type === 'gas' ? 'none' : Math.round(b.hab * 100) + '%') + '</span><span>Natural capacity</span><span>' + (cap > 0 ? fmtN(cap, 1) + 'M' : 'domes only') + '</span></div>' +
+      '<div class="kv"><span>' + (b.parent != null ? 'Distance from ' + esc(S.bodies[b.parent].name) : 'Distance from star') + '</span><span>' + fmtDist(b.orbit) + '</span><span>Orbits once every</span><span>' + fmtDur(b.period) + '</span><span>Size</span><span>' + (b.radius / 6371).toFixed(2) + '× Earth</span>' +
+      '<span>Livable</span><span class="' + (b.hab >= 0.5 ? 'good' : '') + '">' + (b.type === 'gas' ? 'no surface' : b.hab > 0 ? Math.round(b.hab * 100) + '% as good as Earth' : 'not without domes') + '</span><span>Room for people</span><span>' + (cap > 0 ? fmtN(cap, 1) + 'M' : b.type === 'gas' ? 'none' : '2M per dome') + '</span></div>' +
+      '<div class="dim" style="font-size:12px;margin-top:6px">' + (b.type === 'gas' ? 'Gas giants have no surface. An outpost here can still mine volatiles with automated mines.' : b.hab > 0 ? 'Livability blends air, water and temperature compared with Earth. Together with size, it sets how many people can live here without domes. Colonists move in over time.' : 'Nobody can live here unprotected. Found an outpost for automated mines, or build infrastructure domes (+2M people each).') + '</div>' +
       (b.ruins && sv ? '<div class="isec" style="color:var(--relic)">' + (b.ruinsTaken ? 'Precursor ruins (excavated).' : 'Precursor ruins. Destroy the sentinels, then bring a survey ship here to excavate.') + '</div>' : '') +
-      '<div class="isec"><div class="t">Deposits <span class="sp"></span><span class="faint" style="font-size:11px">accessibility · amount</span></div>' + mins + '</div>' + colHtml + actFor({ k: 'body', id: b.id }) + '</div>';
+      '<div class="isec"><div class="t">Deposits <span class="sp"></span><span class="faint" style="font-size:11px">ease of mining · amount left</span></div>' + mins + (sv ? '<div class="dim" style="font-size:12px;margin-top:4px">A full bar means each mine extracts 20 a year of that mineral; half a bar, 10. Amount left is the total that can ever be mined.</div>' : '') + '</div>' + colHtml + actFor({ k: 'body', id: b.id }) + '</div>';
   }
   if (sel.k === 'jp') {
     const j = S.jps[sel.id]; const exp = e.jpExplored[j.id];
@@ -2219,6 +2286,17 @@ function inspHTML() {
       '<div class="isec act"><button class="pri sm" id="sysopen">Open system map</button></div>' + actFor({ k: 'sys', id: s.id }) + '</div>';
   }
   return null;
+}
+function assessHTML(ours, theirs, title) {
+  if (!ours.length || !theirs.length) return '';
+  const a = Sim.assess(S, ours, theirs); const A = a.A, B = a.B;
+  const col = a.ratio >= 1.3 ? 'var(--good)' : a.ratio >= 0.8 ? 'var(--warn)' : 'var(--bad)';
+  const odds = a.ratio >= 99 ? '—' : a.ratio >= 1 ? a.ratio.toFixed(1) + ' : 1 for us' : '1 : ' + (1 / Math.max(0.01, a.ratio)).toFixed(1) + ' against us';
+  const row = (l, x, y) => '<tr><td class="dim">' + l + '</td><td class="r m">' + x + '</td><td class="r m">' + y + '</td></tr>';
+  return '<div class="isec"><div class="t">' + (title || 'Battle assessment') + '</div><div class="card" style="padding:9px 10px;border-color:' + col + '"><div style="color:' + col + ';font-weight:600">' + esc(a.verdict) + '</div><div class="dim" style="font-size:12px">Strength ' + odds + '</div>' +
+    '<table style="margin-top:6px"><thead><tr><th></th><th class="r">Us</th><th class="r">Them</th></tr></thead><tbody>' +
+    row('Ships', A.ships, B.ships) + row('Firepower', fmtN(A.dps, 1) + '/s', fmtN(B.dps, 1) + '/s') + row('Durability', fmtN(A.hp), fmtN(B.hp)) + row('Weapon reach', A.reachMax ? fmtDist(A.reachMax) : '—', B.reachMax ? fmtDist(B.reachMax) : '—') + row('Speed', A.speed ? fmtSpd(A.speed) : 'fixed', B.speed ? fmtSpd(B.speed) : 'fixed') + row('Point defense', A.pd, B.pd) +
+    '</tbody></table>' + (a.notes.length ? '<ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px">' + a.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') + '</div></div>';
 }
 function quickTargets(f) {
   const e = P(); const out = {};
@@ -2243,7 +2321,9 @@ function quickOrders(f) {
   if (Sim.isStationFleet(S, f)) return '';
   const t = quickTargets(f); UI._qt = t;
   const row = (k, label, cls) => t[k] && t[k].length ? '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><select id="qs-' + k + '" style="flex:1;min-width:0">' + t[k].map(o => '<option value="' + o.v + '">' + esc(o.l) + '</option>').join('') + '</select><button class="sm ' + (cls || '') + '" data-qo="' + k + '">' + label + '</button></div>' : '';
-  const html = row('colonize', 'Colonize', 'pri') + row('attack', 'Attack', 'pri') + row('invade', 'Invade', 'pri') + row('move', 'Go');
+  let html = row('colonize', 'Colonize', 'pri') + row('attack', 'Attack', 'pri');
+  if (t.attack && t.attack.length) { const pv = (document.querySelector('#qs-attack') || {}).value || t.attack[0].v; const g = S.fleets[+pv.slice(1)]; if (g) html += '<div id="qa-attack">' + assessHTML([f], [g], 'Odds against this target') + '</div>'; }
+  html += row('invade', 'Invade', 'pri') + row('move', 'Go');
   return html ? '<div class="isec"><div class="t">Quick orders</div>' + html + '</div>' : '';
 }
 function bindInsp() {
@@ -2259,6 +2339,7 @@ function bindInsp() {
   const au = $('#fauto'); if (au) au.onchange = () => Sim.cmd.auto(S, f.id, au.checked);
   const aus = $('#fauts'); if (aus) aus.onchange = () => { Sim.cmd.autoSurvey(S, f.id, aus.checked); renderInsp(true); };
   const cl = $('#fclear'); if (cl) cl.onclick = () => { Sim.cmd.clearOrders(S, f.id); renderInsp(true); };
+  const qa = $('#qs-attack'); if (qa) qa.onchange = () => { const g = S.fleets[+qa.value.slice(1)]; const el = $('#qa-attack'); if (g && el) el.innerHTML = assessHTML([f], [g], 'Odds against this target'); };
   box.querySelectorAll('[data-qo]').forEach(b => b.onclick = () => {
     const k = b.dataset.qo; const v = $('#qs-' + k).value; const id = +v.slice(1);
     if (k === 'attack') Sim.cmd.orders(S, f.id, [{ type: 'attack', fleet: id }]);
@@ -2308,21 +2389,29 @@ function renderTop() {
 function setRail() {
   document.querySelectorAll('#rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (UI.panel || UI.view)));
 }
-function setView(v) { UI.view = v; if (UI.panel && window.innerWidth < 760) openPanel(null); setRail(); if (v === 'galaxy') select(UI.sel && UI.sel.k === 'sys' ? UI.sel : null); }
+function setView(v) { UI.view = v; if (UI.panel && window.innerWidth < 760) openPanel(null); setRail(); if (v === 'galaxy' && UI.sel && UI.sel.k !== 'sys' && !UI.galaxyPickFor) { UI.sel = null; renderInsp(true); } if (v !== 'galaxy') UI.galaxyPickFor = null; }
 function openPanel(name) {
   UI.panel = UI.panel === name ? null : name; setRail();
   const p = $('#panel'); if (!UI.panel) { p.hidden = true; return; }
   p.hidden = false; p.classList.toggle('wide', UI.panel === 'designs'); renderPanel(true);
 }
 const PANELS = {};
+function keepForm(el, fill) {
+  const vals = {}; el.querySelectorAll('select[id],input[id]:not([type=checkbox])').forEach(i => vals[i.id] = i.value);
+  fill();
+  for (const id in vals) { const i = el.querySelector('#' + CSS.escape(id)); if (!i || i.id === 'fname' || i.id === 'dname') continue; if (i.tagName === 'SELECT') { if ([...i.options].some(o => o.value === vals[id])) i.value = vals[id]; } else if (i.type === 'number') i.value = vals[id]; }
+}
+const busy = el => performance.now() - (UI.hold || 0) < 1500 || (el.contains(document.activeElement) && document.activeElement.matches('input,select,textarea'));
+document.addEventListener('pointerdown', ev => { if (ev.target.closest('#panel,#insp')) UI.hold = performance.now(); }, true);
+document.addEventListener('change', ev => { if (ev.target.closest('#panel,#insp')) UI.hold = performance.now(); }, true);
 function renderPanel(force) {
   if (!UI.panel || !S) return;
   const p = $('#panel'); const body = p.querySelector('.pbody');
-  if (!force && (p.contains(document.activeElement) && document.activeElement.matches('input,select,textarea'))) return;
+  if (!force && busy(p)) return;
   const def = PANELS[UI.panel]; if (!force && def.static) return;
   const st = body.scrollTop;
   p.querySelector('h2').textContent = def.title;
-  body.innerHTML = def.html(); def.bind && def.bind(body);
+  keepForm(body, () => { body.innerHTML = def.html(); def.bind && def.bind(body); });
   body.scrollTop = st;
 }
 $('#panel .close').onclick = () => openPanel(null);
@@ -2461,7 +2550,7 @@ PANELS.designs = {
     if (!UI.draft) UI.draft = newDraft(S.designs[e.roleDesign.frigate]);
     const ds = e.designs.map(id => S.designs[id]);
     const showObs = UI.showObs;
-    const list = '<div class="dlist">' + ds.filter(d => showObs || !d.obsolete).map(d => '<button class="' + (UI.designSel === d.id ? 'on' : '') + '" data-ds="' + d.id + '"><span>' + esc(d.name) + (d.obsolete ? ' <span class="faint">(obsolete)</span>' : '') + '<div class="dim" style="font-size:11.5px">' + (d.stats.station ? 'Station' : fmtSpd(d.stats.speed)) + ' · ' + fmtN(d.stats.mass) + ' t</div></span>' + (techSum(d.tech) < techSum(e.tech) ? '<span class="pill" title="Tech has improved since this was drawn">refit?</span>' : '') + '</button>').join('') +
+    const list = '<div class="dlist">' + ds.filter(d => showObs || !d.obsolete).map(d => '<button class="' + (UI.designSel === d.id ? 'on' : '') + '" data-ds="' + d.id + '"><span>' + esc(d.name) + (d.obsolete ? ' <span class="faint">(obsolete)</span>' : '') + '<div class="dim" style="font-size:11.5px">' + (d.stats.station ? 'Station' : fmtSpd(d.stats.speed)) + ' · ' + fmtN(d.stats.mass) + ' t</div></span>' + (techSum(d.tech) < techSum(e.tech) && !d.obsolete ? '<span class="pill" data-up="' + d.id + '" title="Draw a new version with current tech" style="cursor:pointer;color:var(--me)">upgrade</span>' : '') + '</button>').join('') +
       '</div><label class="row dim" style="font-size:12.5px;margin-top:8px"><input type="checkbox" id="showObs"' + (showObs ? ' checked' : '') + '> Show obsolete</label>';
     const dr = UI.draft; const st = Sim.designStats(dr.comps, e.tech); const cap = Sim.maxHull(e);
     const yards = Object.values(S.colonies).filter(c => c.emp === PLAYER && c.inst.shipyard > 0);
@@ -2485,7 +2574,7 @@ PANELS.designs = {
     let selInfo = '';
     if (UI.designSel && S.designs[UI.designSel]) {
       const d = S.designs[UI.designSel];
-      selInfo = '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + esc(d.name) + '</b><span class="sp"></span><button class="sm" data-edit="' + d.id + '">' + (techSum(d.tech) < techSum(e.tech) ? 'Refit with new tech' : 'Copy to designer') + '</button><button class="sm ghost" data-obs="' + d.id + '">' + (d.obsolete ? 'Restore' : 'Mark obsolete') + '</button></div><div class="dim" style="font-size:12.5px;margin-top:4px">' + Sim.COMP_ORDER.filter(k => d.comps[k]).map(k => d.comps[k] + '× ' + Sim.COMP[k].name).join(', ') + '</div></div>';
+      selInfo = '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + esc(d.name) + '</b><span class="sp"></span><button class="sm' + (techSum(d.tech) < techSum(e.tech) ? ' pri' : '') + '" data-edit="' + d.id + '">' + (techSum(d.tech) < techSum(e.tech) ? 'Upgrade to current tech' : 'Copy to designer') + '</button><button class="sm ghost" data-obs="' + d.id + '">' + (d.obsolete ? 'Restore' : 'Mark obsolete') + '</button></div><div class="dim" style="font-size:12.5px;margin-top:4px">' + Sim.COMP_ORDER.filter(k => d.comps[k]).map(k => d.comps[k] + '× ' + Sim.COMP[k].name).join(', ') + '</div></div>';
     }
     return '<div class="dz"><div>' + list + '</div><div>' + selInfo + designer + '</div></div>';
   },
@@ -2493,7 +2582,20 @@ PANELS.designs = {
     const e = P(); const dr = UI.draft;
     body.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { UI.designSel = +b.dataset.ds; renderPanel(true); });
     const so = body.querySelector('#showObs'); so.onchange = () => { UI.showObs = so.checked; renderPanel(true); };
-    body.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { UI.draft = newDraft(S.designs[+b.dataset.edit]); renderPanel(true); });
+    body.querySelectorAll('[data-up]').forEach(b => b.onclick = ev => { ev.stopPropagation(); UI.designSel = +b.dataset.up; renderPanel(true); const btn = body.ownerDocument.querySelector('[data-edit="' + b.dataset.up + '"]'); if (btn) btn.click(); });
+    body.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+      const d = S.designs[+b.dataset.edit];
+      if (techSum(d.tech) < techSum(e.tech)) {
+        const base = d.name.replace(/ Mk [IVX]+$/, ''); const mk = (d.name.match(/ Mk ([IVX]+)$/) || [0, 'I'])[1]; const R = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']; const next = R[Math.min(9, R.indexOf(mk) + 1)];
+        const nd = Sim.cmd.design(S, PLAYER, base + ' Mk ' + next, Object.assign({}, d.comps));
+        Sim.cmd.obsolete(S, d.id, true);
+        let swapped = 0; for (const it of e.shipQueue) if (it.design === d.id && !it.started) { it.design = nd.id; swapped++; }
+        for (const it of e.queue) if (it.design === d.id && !it.started) { it.design = nd.id; swapped++; }
+        UI.designSel = nd.id; UI.draft = { name: nd.name + ' variant', comps: Object.assign({}, nd.comps) };
+        toast(nd.name + ' drawn with current tech: ' + fmtSpd(nd.stats.speed) + ', ' + fmtN(nd.stats.dps, 1) + ' dmg/s (was ' + fmtSpd(d.stats.speed) + ', ' + fmtN(d.stats.dps, 1) + ').' + (swapped ? ' ' + swapped + ' queued build' + (swapped > 1 ? 's' : '') + ' switched to it.' : ''), 'good');
+      } else UI.draft = newDraft(d);
+      renderPanel(true);
+    });
     body.querySelectorAll('[data-obs]').forEach(b => b.onclick = () => { const d = S.designs[+b.dataset.obs]; Sim.cmd.obsolete(S, d.id, !d.obsolete); renderPanel(true); });
     body.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { UI.draft = { name: 'New ' + b.dataset.tpl, comps: Sim.templateComps(e, b.dataset.tpl) }; renderPanel(true); });
     body.querySelector('#dname').oninput = ev => dr.name = ev.target.value;
@@ -2594,6 +2696,7 @@ function showMenu() {
   modal('<div class="row"><h2>Menu</h2><span class="sp"></span><button class="ghost" id="mx" aria-label="Close">✕</button></div>' +
     '<div class="act" style="margin:14px 0"><button class="pri" id="m-save">Save in browser</button><button id="m-load"' + (hasSave() ? '' : ' disabled') + '>Load browser save</button><button id="m-exp">Export save</button><button id="m-imp">Import save</button><button id="m-help">How to play</button><button class="danger" id="m-new">New game</button></div>' +
     '<h3>Settings</h3><div class="form" style="margin-top:8px"><label for="s-ap">Auto-pause</label><label class="row"><input type="checkbox" id="s-ap"' + (UI.autoPause ? ' checked' : '') + '> Pause on hostile contact, colony events and ruins</label>' +
+    '<label>Battles</label><label class="row"><input type="checkbox" id="s-pb"' + (UI.pauseOnBattle !== false ? ' checked' : '') + '> Pause when a battle begins</label>' +
     '<label for="s-cs">Combat speed</label><select id="s-cs">' + [[10, '10 seconds per second'], [30, '30 seconds per second'], [60, '1 minute per second'], [300, '5 minutes per second'], [1e9, 'Never slow down']].map(([v, l]) => '<option value="' + v + '"' + (UI.combatSpeed === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
     '<p class="faint" style="font-size:12.5px;margin-top:16px">Autosaves to this browser every two minutes. Browser saves can be cleared by the browser; Export keeps a copy you control.</p>');
   $('#mx').onclick = closeModal;
@@ -2605,6 +2708,7 @@ function showMenu() {
   $('#m-new').onclick = () => showTitle();
   $('#s-ap').onchange = ev => UI.autoPause = ev.target.checked;
   $('#s-cs').onchange = ev => UI.combatSpeed = +ev.target.value;
+  $('#s-pb').onchange = ev => UI.pauseOnBattle = ev.target.checked;
 }
 function showExport() {
   const data = Sim.serialize(S);
@@ -2635,14 +2739,54 @@ function showOver() {
 }
 $('#menuBtn').onclick = () => S ? showMenu() : showTitle();
 
+function battleFleets(sysId) {
+  const ours = Object.values(S.fleets).filter(f => f.emp === PLAYER && f.sys === sysId && f.ships.length);
+  const theirs = Object.values(S.fleets).filter(f => f.emp !== PLAYER && f.sys === sysId && P().det[f.id] && f.ships.length && Sim.fleetArmed(S, f));
+  return { ours, theirs };
+}
+function renderBattle() {
+  const box = $('#battle'); const cs = S && Sim.combatState(S);
+  if (!S || !cs || cs.state !== 2) { box.hidden = true; UI.battleSys = null; return; }
+  let sys = UI.battleSys;
+  if (sys == null || !battleFleets(sys).theirs.length) { sys = null; for (const f of Object.values(S.fleets)) if (f.emp === PLAYER && battleFleets(f.sys).theirs.length) { sys = f.sys; if (f.sys === UI.sysId) break; } UI.battleSys = sys; }
+  if (sys == null) { box.hidden = true; return; }
+  if (busy(box)) return;
+  const { ours, theirs } = battleFleets(sys);
+  const mobileAll = ours.filter(f => !Sim.isStationFleet(S, f)); const mobile = mobileAll.filter(f => Sim.fleetArmed(S, f));
+  const inbound = Object.values(S.missiles).filter(m => S.fleets[m.tf] && S.fleets[m.tf].emp === PLAYER && m.sys === sys).length;
+  const outbound = Object.values(S.missiles).filter(m => m.emp === PLAYER && m.sys === sys).length;
+  const hp = fl => { let h = 0, m = 0; for (const f of fl) for (const id of f.ships) { const sh = S.ships[id]; const st = S.designs[sh.d].stats; h += sh.structure + sh.armor + sh.shield; m += st.structure + st.armor + st.shield; } return m ? h / m : 0; };
+  const a = Sim.assess(S, ours, theirs); const col = a.ratio >= 1.3 ? 'var(--good)' : a.ratio >= 0.8 ? 'var(--warn)' : 'var(--bad)';
+  const side = (l, fl, c) => { const n = fl.reduce((s, f) => s + f.ships.length, 0); const h = hp(fl); return '<div><div class="dim" style="font-size:12px">' + l + '</div><div class="m" style="font-size:16px;color:' + c + '">' + n + ' ship' + (n === 1 ? '' : 's') + '</div>' + bar(h, 1, 'h') + '<div class="dim" style="font-size:11.5px">' + Math.round(h * 100) + '% intact</div></div>'; };
+  const st0 = mobile[0] && mobile[0].stance;
+  box.hidden = false;
+  box.innerHTML = '<div class="row" style="margin-bottom:6px"><b>Battle of ' + esc(S.systems[sys].name) + '</b><span class="sp"></span><span style="color:' + col + ';font-size:12.5px">' + esc(a.verdict) + '</span></div>' +
+    '<div class="grid2">' + side('Our forces', ours, '#8fdcff') + side(theirs.some(f => S.empires[f.emp].monster) ? 'Sentinels' : S.empires[theirs[0].emp].name, theirs, '#ff8aa0') + '</div>' +
+    '<div class="dim" style="font-size:12px;margin:6px 0">Missiles in flight: ' + inbound + ' incoming, ' + outbound + ' ours' + (a.notes[0] ? ' · ' + esc(a.notes[0]) : '') + '</div>' +
+    '<div class="row" style="gap:6px"><button class="sm ' + (UI.paused ? 'pri' : '') + '" id="bt-pp">' + (UI.paused ? 'Resume' : 'Pause') + '</button>' +
+    (!mobile.length && mobileAll.length ? '<button class="sm danger" id="bt-ret">Retreat</button>' : '') + (mobile.length ? '<div class="seg">' + [['engage', 'Close in'], ['standoff', 'Keep range'], ['hold', 'Hold']].map(([k, l]) => '<button data-bst="' + k + '" class="' + (st0 === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div><button class="sm danger" id="bt-ret">Retreat</button>' : '<span class="dim" style="font-size:12px">Only stations are fighting here.</span>') +
+    '<span class="sp"></span><button class="sm ghost" id="bt-view">View</button></div>';
+  $('#bt-pp').onclick = () => { setPaused(!UI.paused); renderBattle(); };
+  box.querySelectorAll('[data-bst]').forEach(b => b.onclick = () => { for (const f of mobile) { Sim.cmd.stance(S, f.id, b.dataset.bst); if (!f.orders.length || f.orders[0].type !== 'attack') { const t = theirs.slice().sort((x, y) => Math.hypot(x.x - f.x, x.y - f.y) - Math.hypot(y.x - f.x, y.y - f.y))[0]; if (t) Sim.cmd.orders(S, f.id, [{ type: 'attack', fleet: t.id }]); } } renderBattle(); renderInsp(true); });
+  const rt = $('#bt-ret'); if (rt) rt.onclick = () => {
+    for (const f of mobileAll) {
+      Sim.cmd.stance(S, f.id, 'evade'); let best = null, bl = Infinity;
+      for (const c of Object.values(S.colonies).filter(c => c.emp === PLAYER)) { const p = Sim.findPath(S, P(), f.sys, c.sys); if (!p) continue; const v = p.length * 100 + (c.sys === f.sys ? 50 : 0) + (c.inst.shipyard ? 0 : 5); if (v < bl) { bl = v; best = c; } }
+      if (best) issue(f, best.sys, { type: 'body', body: best.body });
+    }
+    toast('Fleets ordered to break off and fall back.', ''); renderBattle();
+  };
+  $('#bt-view').onclick = () => { focusSys(sys); UI.wasCombat = false; zoomToBattle(); };
+}
 function zoomToBattle() {
   let best = null, bd = Infinity;
   for (const a of Object.values(S.fleets)) { if (a.emp !== PLAYER) continue; for (const b of Object.values(S.fleets)) { if (b.emp === PLAYER || b.sys !== a.sys || !P().det[b.id] || !Sim.fleetArmed(S, b)) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); const r = Math.max(Sim.fleetRanges(S, a).max, Sim.fleetRanges(S, b).max); if (d > r * 1.1 + 2e5) continue; if (d < bd) { bd = d; best = [a, b]; } } }
-  if (!best) return;
-  const [a, b] = best; focusSys(a.sys); const c = cam();
+  if (!best) return false;
+  const [a, b] = best; focusSys(a.sys); UI.battleSys = a.sys; const c = cam();
   c.x = (a.x + b.x) / 2; c.y = (a.y + b.y) / 2; c.s = Math.min(1 / 2000, Math.min(W, H) * 0.55 / Math.max(bd, 2e4));
   if (!UI.sel) select({ k: 'fleet', id: a.id });
-  toast('Battle in ' + S.systems[a.sys].name + '. Time slowed; zoomed to the fight.', 'bad');
+  return Object.values(S.fleets).some(f => f.emp === PLAYER && f.sys === a.sys && Sim.fleetArmed(S, f));
+
 }
 /* ---------- loop ---------- */
 let last = performance.now(), uiTick = 0, saveTick = 0;
@@ -2653,12 +2797,12 @@ function frame(ts) {
     if (cs.state === 2) sp = Math.min(sp, UI.combatSpeed);
     try { Sim.advance(S, sp * rdt, { stopOnInterrupt: true, maxSteps: 4000, budgetMs: 14, stopOnCombat: cs.state !== 2 }); } catch (err) { console.error(err); setPaused(true); toast('Simulation error: ' + err.message, 'bad'); }
     processEvents(); handleInterrupt();
-    if (cs.state === 2 && !UI.wasCombat) zoomToBattle();
+    if (cs.state === 2 && !UI.wasCombat) { const armedFight = zoomToBattle(); if (UI.pauseOnBattle !== false && armedFight) { setPaused(true); toast('Battle! Check the odds in the battle panel, choose how to fight, then resume.', 'bad'); } }
     UI.wasCombat = cs.state === 2;
   } else if (S && S.interrupt) { processEvents(); handleInterrupt(); }
   draw();
   uiTick += rdt; saveTick += rdt;
-  if (uiTick > 0.4 && S) { uiTick = 0; renderTop(); renderInsp(); renderPanel(); renderObj(); }
+  if (uiTick > 0.4 && S) { uiTick = 0; renderTop(); renderInsp(); renderPanel(); renderObj(); renderBattle(); }
   if (saveTick > 120 && S) { saveTick = 0; saveLocal(true); }
   requestAnimationFrame(frame);
 }

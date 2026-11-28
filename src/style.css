@@ -190,3 +190,6 @@ textarea{width:100%;min-height:140px;background:#08101a;border:1px solid var(--l
 #stage:has(#insp:not([hidden])) #toasts{right:calc(var(--insp) + 12px)}
 @media (max-width:760px){#stage:has(#insp:not([hidden])) #toasts{right:12px}}
 @media (max-width:760px){#toasts{z-index:2}}
+#battle{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;width:min(520px,calc(100% - 24px));background:rgba(12,18,27,.97);border:1px solid #6b2a3a;border-radius:12px;padding:10px 12px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:13px}
+#stage:has(#insp:not([hidden])) #battle{left:calc(50% - var(--insp) / 2)}
+@media (max-width:760px){#battle{bottom:8px}#stage:has(#insp:not([hidden])) #battle{left:50%;bottom:calc(52% + 8px)}}

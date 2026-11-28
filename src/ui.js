@@ -84,7 +84,7 @@ function handleInterrupt() {
 /* ---------- camera ---------- */
 function cam(sysId) {
   sysId = sysId == null ? UI.sysId : sysId;
-  if (!UI.cams[sysId]) UI.cams[sysId] = { x: 0, y: 0, s: 1 / (sysId === S.ids.sol ? 0.012 * AU : 0.02 * AU) };
+  if (!UI.cams[sysId]) { const sys = S.systems[sysId]; const orb = sys.bodies.map(id => S.bodies[id]).filter(b => b.parent == null && b.type !== 'asteroid').map(b => b.orbit).sort((a, b) => a - b); const fit = orb.length ? orb[Math.max(0, Math.min(orb.length - 1, Math.ceil(orb.length * 0.6) - 1))] : AU; UI.cams[sysId] = { x: 0, y: 0, s: Math.min(W, H) / 2.4 / Math.max(fit, 0.05 * AU) }; }
   return UI.cams[sysId];
 }
 function focusSys(sysId, x, y) {
@@ -153,7 +153,8 @@ function drawSystem() {
   }
   ctx.setLineDash([]);
   // star
-  const sr = Math.max(6, 696000 * Math.sqrt(sys.mass) * c.s);
+  const inner = Math.min(...sys.bodies.map(id => S.bodies[id]).filter(b => b.parent == null).map(b => b.orbit * c.s), 1e9);
+  const sr = Math.max(Math.min(6, inner * 0.18), 696000 * Math.sqrt(sys.mass) * c.s);
   const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, sr * 4.5);
   g.addColorStop(0, sys.color); g.addColorStop(0.22, sys.color + 'cc'); g.addColorStop(0.5, sys.color + '22'); g.addColorStop(1, 'transparent');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, sr * 4.5, 0, 6.2832); ctx.fill();
@@ -276,8 +277,9 @@ function gTransform() {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const s of sysList) { x0 = Math.min(x0, s.gx); x1 = Math.max(x1, s.gx); y0 = Math.min(y0, s.gy); y1 = Math.max(y1, s.gy); }
   if (sysList.length < 2) { x0 -= 20; x1 += 20; y0 -= 12; y1 += 12; }
-  const pad = 70; const sc = Math.min((W - pad * 2) / Math.max(10, x1 - x0), (H - pad * 2) / Math.max(8, y1 - y0));
-  return { sc, ox: W / 2 - (x0 + x1) / 2 * sc, oy: H / 2 - (y0 + y1) / 2 * sc };
+  const ins = !$('#insp').hidden && W > 760 ? $('#insp').offsetWidth : 0; const UW = W - ins; const bot = !$('#battle').hidden ? 170 : 0;
+  const pad = 80; const sc = Math.min((UW - pad * 2) / Math.max(10, x1 - x0), (H - bot - pad * 2) / Math.max(8, y1 - y0));
+  return { sc, ox: UW / 2 - (x0 + x1) / 2 * sc, oy: (H - bot) / 2 + 20 - (y0 + y1) / 2 * sc };
 }
 function drawGalaxy() {
   const picks = UI.picks = [];
@@ -363,7 +365,8 @@ cv.addEventListener('pointerup', ev => {
   const now = performance.now(); const dbl = now - lastTap < 320; lastTap = now;
   if (UI.view === 'galaxy') {
     if (p) {
-      if (UI.galaxyPickFor && S.fleets[UI.galaxyPickFor]) { openCtx(x, y, p, ev.shiftKey); return; }
+      if (UI.galaxyPickFor && S.fleets[UI.galaxyPickFor]) { UI.fleet = UI.galaxyPickFor; openCtx(x, y, p, ev.shiftKey); return; }
+      if (UI.fleet && S.fleets[UI.fleet] && d.btn === 2) { openCtx(x, y, p, ev.shiftKey); return; }
       select({ k: 'sys', id: p.id }); if (dbl) { focusSys(p.id); }
     } else select(null);
     return;
@@ -468,7 +471,7 @@ function openCtx(x, y, p, shift) {
   box.hidden = false;
   const bw = box.offsetWidth, bh = box.offsetHeight;
   box.style.left = Math.min(x + 8, W - bw - 8) + 'px'; box.style.top = Math.min(y + 8, H - bh - 8) + 'px';
-  box.querySelectorAll('button').forEach(b => b.onclick = () => { const a = $('#ctxAppend').checked; UI.appendOrders = false; opts[+b.dataset.i].fn(a); hideCtx(); UI.orderMode = false; UI.galaxyPickFor = null; renderInsp(); });
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { const a = $('#ctxAppend').checked; UI.appendOrders = false; opts[+b.dataset.i].fn(a); hideCtx(); UI.orderMode = false; const picked = UI.galaxyPickFor; UI.galaxyPickFor = null; if (picked && S.fleets[picked]) { UI.sel = { k: 'fleet', id: picked }; const f = S.fleets[picked]; if (f.orders.length) toast(f.name + ': route plotted, ' + f.orders.filter(o => o.type === 'jump').length + ' jump' + (f.orders.filter(o => o.type === 'jump').length === 1 ? '' : 's') + ' to ' + S.systems[Sim.orderEndSys(S, f)].name + '.', 'good'); } renderInsp(true); });
   $('#ctxAppend').onchange = ev => UI.appendOrders = ev.target.checked;
 }
 
@@ -482,9 +485,11 @@ function select(sel) {
 function renderInsp(force) {
   const box = $('#insp');
   if (!S || !UI.sel) { box.hidden = true; return; }
-  if (!force && box.contains(document.activeElement) && document.activeElement.matches('input,select')) return;
+  if (!force && busy(box)) return;
   const html = inspHTML(); if (!html) { UI.sel = null; box.hidden = true; return; }
-  box.hidden = false; box.innerHTML = html; bindInsp();
+  box.hidden = false; const pb = box.querySelector('.pbody'); const st = pb ? pb.scrollTop : 0;
+  keepForm(box, () => { box.innerHTML = html; bindInsp(); });
+  const pb2 = box.querySelector('.pbody'); if (pb2) pb2.scrollTop = st;
 }
 function bar(v, max, cls) { const p = max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0; return '<div class="bar ' + (cls || '') + (p < 30 && cls === 'h' ? ' lo' : '') + '" title="' + Math.round(v) + ' / ' + Math.round(max) + '"><i style="width:' + p + '%"></i></div>'; }
 function fleetStatus(f) {
@@ -506,7 +511,9 @@ function inspHTML() {
       const R = Sim.fleetRanges(S, f);
       return '<div class="ihead"><div class="k" style="color:' + ECOL[f.emp] + '">' + esc(em.name) + '</div><h2>' + (em.monster ? 'Sentinel swarm' : esc(f.name)) + '</h2></div><div class="pbody">' + st +
         '<div class="kv"><span>Ships</span><span>' + f.ships.length + '</span><span>Largest hull</span><span>' + fmtN(Sim.fleetMass(S, f)) + ' t</span><span>Est. speed</span><span>' + fmtSpd(Sim.fleetSpeed(S, f)) + '</span><span>Weapon reach</span><span>' + (R.max ? fmtDist(R.max) : 'none seen') + '</span>' + (af && af.sys === f.sys ? '<span>Distance</span><span>' + fmtDist(Math.hypot(af.x - f.x, af.y - f.y)) + '</span>' : '') + '</div>' +
-        '<div class="isec"><div class="t">Identified classes</div>' + Object.entries(classes).map(([n, c]) => '<div class="row"><span>' + esc(n) + '</span><span class="sp"></span><span class="m">×' + c + '</span></div>').join('') + '</div>' + actFor({ k: 'fleet', id: f.id }) + '</div>';
+        '<div class="isec"><div class="t">Identified classes</div>' + Object.entries(classes).map(([n, c]) => '<div class="row"><span>' + esc(n) + '</span><span class="sp"></span><span class="m">×' + c + '</span></div>').join('') + '</div>' +
+        (() => { const mine = af && af.emp === PLAYER && !Sim.isStationFleet(S, af) ? [af] : Object.values(S.fleets).filter(g => g.emp === PLAYER && g.sys === f.sys && Sim.fleetArmed(S, g)); return assessHTML(mine, [f], mine.length === 1 ? 'If ' + esc(mine[0].name) + ' engages' : 'If all our armed fleets here engage'); })() +
+        actFor({ k: 'fleet', id: f.id }) + '</div>';
     }
     const fs = fleetStatus(f); const sp = Sim.fleetSpeed(S, f); const stn = Sim.isStationFleet(S, f);
     const others = Object.values(S.fleets).filter(g => g.emp === PLAYER && g.id !== f.id && g.sys === f.sys && Math.hypot(g.x - f.x, g.y - f.y) < 5e5);
@@ -554,10 +561,11 @@ function inspHTML() {
       colHtml = '<div class="isec"><div class="t">' + (own ? 'Our colony' : '<span class="foe">' + esc(S.empires[col.emp].name) + '</span>') + '</div><div class="kv"><span>Population</span><span>' + (col.pop > 0 ? fmtN(col.pop, 1) + 'M' : 'outpost') + '</span>' + (own ? '<span>Capacity</span><span>' + fmtN(Sim.colonyCap(S, col), 1) + 'M</span><span>Garrison</span><span>' + fmtN(Sim.garrison(S, col)) + '</span>' : '<span>Est. garrison</span><span>' + fmtN(Sim.garrison(S, col)) + '</span>') + '</div>' + (own ? '<div class="act" style="margin-top:8px"><button class="sm pri" id="bmanage">Manage colony</button></div>' : '') + '</div>';
     } else if (e.jpKnown && cap > 0) colHtml = '';
     return '<div class="ihead"><div class="k">' + esc(sys.name) + '</div><h2>' + esc(b.name) + '</h2><div class="dim" style="font-size:12.5px">' + typeName + '</div></div><div class="pbody">' +
-      '<div class="kv"><span>Orbit</span><span>' + fmtDist(b.orbit) + '</span><span>Year</span><span>' + fmtDur(b.period) + '</span><span>Radius</span><span>' + fmtN(b.radius) + ' km</span>' +
-      '<span>Habitability</span><span class="' + (b.hab >= 0.5 ? 'good' : '') + '">' + (b.type === 'gas' ? 'none' : Math.round(b.hab * 100) + '%') + '</span><span>Natural capacity</span><span>' + (cap > 0 ? fmtN(cap, 1) + 'M' : 'domes only') + '</span></div>' +
+      '<div class="kv"><span>' + (b.parent != null ? 'Distance from ' + esc(S.bodies[b.parent].name) : 'Distance from star') + '</span><span>' + fmtDist(b.orbit) + '</span><span>Orbits once every</span><span>' + fmtDur(b.period) + '</span><span>Size</span><span>' + (b.radius / 6371).toFixed(2) + '× Earth</span>' +
+      '<span>Livable</span><span class="' + (b.hab >= 0.5 ? 'good' : '') + '">' + (b.type === 'gas' ? 'no surface' : b.hab > 0 ? Math.round(b.hab * 100) + '% as good as Earth' : 'not without domes') + '</span><span>Room for people</span><span>' + (cap > 0 ? fmtN(cap, 1) + 'M' : b.type === 'gas' ? 'none' : '2M per dome') + '</span></div>' +
+      '<div class="dim" style="font-size:12px;margin-top:6px">' + (b.type === 'gas' ? 'Gas giants have no surface. An outpost here can still mine volatiles with automated mines.' : b.hab > 0 ? 'Livability blends air, water and temperature compared with Earth. Together with size, it sets how many people can live here without domes. Colonists move in over time.' : 'Nobody can live here unprotected. Found an outpost for automated mines, or build infrastructure domes (+2M people each).') + '</div>' +
       (b.ruins && sv ? '<div class="isec" style="color:var(--relic)">' + (b.ruinsTaken ? 'Precursor ruins (excavated).' : 'Precursor ruins. Destroy the sentinels, then bring a survey ship here to excavate.') + '</div>' : '') +
-      '<div class="isec"><div class="t">Deposits <span class="sp"></span><span class="faint" style="font-size:11px">accessibility · amount</span></div>' + mins + '</div>' + colHtml + actFor({ k: 'body', id: b.id }) + '</div>';
+      '<div class="isec"><div class="t">Deposits <span class="sp"></span><span class="faint" style="font-size:11px">ease of mining · amount left</span></div>' + mins + (sv ? '<div class="dim" style="font-size:12px;margin-top:4px">A full bar means each mine extracts 20 a year of that mineral; half a bar, 10. Amount left is the total that can ever be mined.</div>' : '') + '</div>' + colHtml + actFor({ k: 'body', id: b.id }) + '</div>';
   }
   if (sel.k === 'jp') {
     const j = S.jps[sel.id]; const exp = e.jpExplored[j.id];
@@ -576,6 +584,17 @@ function inspHTML() {
       '<div class="isec act"><button class="pri sm" id="sysopen">Open system map</button></div>' + actFor({ k: 'sys', id: s.id }) + '</div>';
   }
   return null;
+}
+function assessHTML(ours, theirs, title) {
+  if (!ours.length || !theirs.length) return '';
+  const a = Sim.assess(S, ours, theirs); const A = a.A, B = a.B;
+  const col = a.ratio >= 1.3 ? 'var(--good)' : a.ratio >= 0.8 ? 'var(--warn)' : 'var(--bad)';
+  const odds = a.ratio >= 99 ? '—' : a.ratio >= 1 ? a.ratio.toFixed(1) + ' : 1 for us' : '1 : ' + (1 / Math.max(0.01, a.ratio)).toFixed(1) + ' against us';
+  const row = (l, x, y) => '<tr><td class="dim">' + l + '</td><td class="r m">' + x + '</td><td class="r m">' + y + '</td></tr>';
+  return '<div class="isec"><div class="t">' + (title || 'Battle assessment') + '</div><div class="card" style="padding:9px 10px;border-color:' + col + '"><div style="color:' + col + ';font-weight:600">' + esc(a.verdict) + '</div><div class="dim" style="font-size:12px">Strength ' + odds + '</div>' +
+    '<table style="margin-top:6px"><thead><tr><th></th><th class="r">Us</th><th class="r">Them</th></tr></thead><tbody>' +
+    row('Ships', A.ships, B.ships) + row('Firepower', fmtN(A.dps, 1) + '/s', fmtN(B.dps, 1) + '/s') + row('Durability', fmtN(A.hp), fmtN(B.hp)) + row('Weapon reach', A.reachMax ? fmtDist(A.reachMax) : '—', B.reachMax ? fmtDist(B.reachMax) : '—') + row('Speed', A.speed ? fmtSpd(A.speed) : 'fixed', B.speed ? fmtSpd(B.speed) : 'fixed') + row('Point defense', A.pd, B.pd) +
+    '</tbody></table>' + (a.notes.length ? '<ul style="margin:6px 0 0;padding-left:16px;font-size:12.5px">' + a.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') + '</div></div>';
 }
 function quickTargets(f) {
   const e = P(); const out = {};
@@ -600,7 +619,9 @@ function quickOrders(f) {
   if (Sim.isStationFleet(S, f)) return '';
   const t = quickTargets(f); UI._qt = t;
   const row = (k, label, cls) => t[k] && t[k].length ? '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><select id="qs-' + k + '" style="flex:1;min-width:0">' + t[k].map(o => '<option value="' + o.v + '">' + esc(o.l) + '</option>').join('') + '</select><button class="sm ' + (cls || '') + '" data-qo="' + k + '">' + label + '</button></div>' : '';
-  const html = row('colonize', 'Colonize', 'pri') + row('attack', 'Attack', 'pri') + row('invade', 'Invade', 'pri') + row('move', 'Go');
+  let html = row('colonize', 'Colonize', 'pri') + row('attack', 'Attack', 'pri');
+  if (t.attack && t.attack.length) { const pv = (document.querySelector('#qs-attack') || {}).value || t.attack[0].v; const g = S.fleets[+pv.slice(1)]; if (g) html += '<div id="qa-attack">' + assessHTML([f], [g], 'Odds against this target') + '</div>'; }
+  html += row('invade', 'Invade', 'pri') + row('move', 'Go');
   return html ? '<div class="isec"><div class="t">Quick orders</div>' + html + '</div>' : '';
 }
 function bindInsp() {
@@ -616,6 +637,7 @@ function bindInsp() {
   const au = $('#fauto'); if (au) au.onchange = () => Sim.cmd.auto(S, f.id, au.checked);
   const aus = $('#fauts'); if (aus) aus.onchange = () => { Sim.cmd.autoSurvey(S, f.id, aus.checked); renderInsp(true); };
   const cl = $('#fclear'); if (cl) cl.onclick = () => { Sim.cmd.clearOrders(S, f.id); renderInsp(true); };
+  const qa = $('#qs-attack'); if (qa) qa.onchange = () => { const g = S.fleets[+qa.value.slice(1)]; const el = $('#qa-attack'); if (g && el) el.innerHTML = assessHTML([f], [g], 'Odds against this target'); };
   box.querySelectorAll('[data-qo]').forEach(b => b.onclick = () => {
     const k = b.dataset.qo; const v = $('#qs-' + k).value; const id = +v.slice(1);
     if (k === 'attack') Sim.cmd.orders(S, f.id, [{ type: 'attack', fleet: id }]);
@@ -665,21 +687,29 @@ function renderTop() {
 function setRail() {
   document.querySelectorAll('#rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (UI.panel || UI.view)));
 }
-function setView(v) { UI.view = v; if (UI.panel && window.innerWidth < 760) openPanel(null); setRail(); if (v === 'galaxy') select(UI.sel && UI.sel.k === 'sys' ? UI.sel : null); }
+function setView(v) { UI.view = v; if (UI.panel && window.innerWidth < 760) openPanel(null); setRail(); if (v === 'galaxy' && UI.sel && UI.sel.k !== 'sys' && !UI.galaxyPickFor) { UI.sel = null; renderInsp(true); } if (v !== 'galaxy') UI.galaxyPickFor = null; }
 function openPanel(name) {
   UI.panel = UI.panel === name ? null : name; setRail();
   const p = $('#panel'); if (!UI.panel) { p.hidden = true; return; }
   p.hidden = false; p.classList.toggle('wide', UI.panel === 'designs'); renderPanel(true);
 }
 const PANELS = {};
+function keepForm(el, fill) {
+  const vals = {}; el.querySelectorAll('select[id],input[id]:not([type=checkbox])').forEach(i => vals[i.id] = i.value);
+  fill();
+  for (const id in vals) { const i = el.querySelector('#' + CSS.escape(id)); if (!i || i.id === 'fname' || i.id === 'dname') continue; if (i.tagName === 'SELECT') { if ([...i.options].some(o => o.value === vals[id])) i.value = vals[id]; } else if (i.type === 'number') i.value = vals[id]; }
+}
+const busy = el => performance.now() - (UI.hold || 0) < 1500 || (el.contains(document.activeElement) && document.activeElement.matches('input,select,textarea'));
+document.addEventListener('pointerdown', ev => { if (ev.target.closest('#panel,#insp')) UI.hold = performance.now(); }, true);
+document.addEventListener('change', ev => { if (ev.target.closest('#panel,#insp')) UI.hold = performance.now(); }, true);
 function renderPanel(force) {
   if (!UI.panel || !S) return;
   const p = $('#panel'); const body = p.querySelector('.pbody');
-  if (!force && (p.contains(document.activeElement) && document.activeElement.matches('input,select,textarea'))) return;
+  if (!force && busy(p)) return;
   const def = PANELS[UI.panel]; if (!force && def.static) return;
   const st = body.scrollTop;
   p.querySelector('h2').textContent = def.title;
-  body.innerHTML = def.html(); def.bind && def.bind(body);
+  keepForm(body, () => { body.innerHTML = def.html(); def.bind && def.bind(body); });
   body.scrollTop = st;
 }
 $('#panel .close').onclick = () => openPanel(null);
@@ -818,7 +848,7 @@ PANELS.designs = {
     if (!UI.draft) UI.draft = newDraft(S.designs[e.roleDesign.frigate]);
     const ds = e.designs.map(id => S.designs[id]);
     const showObs = UI.showObs;
-    const list = '<div class="dlist">' + ds.filter(d => showObs || !d.obsolete).map(d => '<button class="' + (UI.designSel === d.id ? 'on' : '') + '" data-ds="' + d.id + '"><span>' + esc(d.name) + (d.obsolete ? ' <span class="faint">(obsolete)</span>' : '') + '<div class="dim" style="font-size:11.5px">' + (d.stats.station ? 'Station' : fmtSpd(d.stats.speed)) + ' · ' + fmtN(d.stats.mass) + ' t</div></span>' + (techSum(d.tech) < techSum(e.tech) ? '<span class="pill" title="Tech has improved since this was drawn">refit?</span>' : '') + '</button>').join('') +
+    const list = '<div class="dlist">' + ds.filter(d => showObs || !d.obsolete).map(d => '<button class="' + (UI.designSel === d.id ? 'on' : '') + '" data-ds="' + d.id + '"><span>' + esc(d.name) + (d.obsolete ? ' <span class="faint">(obsolete)</span>' : '') + '<div class="dim" style="font-size:11.5px">' + (d.stats.station ? 'Station' : fmtSpd(d.stats.speed)) + ' · ' + fmtN(d.stats.mass) + ' t</div></span>' + (techSum(d.tech) < techSum(e.tech) && !d.obsolete ? '<span class="pill" data-up="' + d.id + '" title="Draw a new version with current tech" style="cursor:pointer;color:var(--me)">upgrade</span>' : '') + '</button>').join('') +
       '</div><label class="row dim" style="font-size:12.5px;margin-top:8px"><input type="checkbox" id="showObs"' + (showObs ? ' checked' : '') + '> Show obsolete</label>';
     const dr = UI.draft; const st = Sim.designStats(dr.comps, e.tech); const cap = Sim.maxHull(e);
     const yards = Object.values(S.colonies).filter(c => c.emp === PLAYER && c.inst.shipyard > 0);
@@ -842,7 +872,7 @@ PANELS.designs = {
     let selInfo = '';
     if (UI.designSel && S.designs[UI.designSel]) {
       const d = S.designs[UI.designSel];
-      selInfo = '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + esc(d.name) + '</b><span class="sp"></span><button class="sm" data-edit="' + d.id + '">' + (techSum(d.tech) < techSum(e.tech) ? 'Refit with new tech' : 'Copy to designer') + '</button><button class="sm ghost" data-obs="' + d.id + '">' + (d.obsolete ? 'Restore' : 'Mark obsolete') + '</button></div><div class="dim" style="font-size:12.5px;margin-top:4px">' + Sim.COMP_ORDER.filter(k => d.comps[k]).map(k => d.comps[k] + '× ' + Sim.COMP[k].name).join(', ') + '</div></div>';
+      selInfo = '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + esc(d.name) + '</b><span class="sp"></span><button class="sm' + (techSum(d.tech) < techSum(e.tech) ? ' pri' : '') + '" data-edit="' + d.id + '">' + (techSum(d.tech) < techSum(e.tech) ? 'Upgrade to current tech' : 'Copy to designer') + '</button><button class="sm ghost" data-obs="' + d.id + '">' + (d.obsolete ? 'Restore' : 'Mark obsolete') + '</button></div><div class="dim" style="font-size:12.5px;margin-top:4px">' + Sim.COMP_ORDER.filter(k => d.comps[k]).map(k => d.comps[k] + '× ' + Sim.COMP[k].name).join(', ') + '</div></div>';
     }
     return '<div class="dz"><div>' + list + '</div><div>' + selInfo + designer + '</div></div>';
   },
@@ -850,7 +880,20 @@ PANELS.designs = {
     const e = P(); const dr = UI.draft;
     body.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { UI.designSel = +b.dataset.ds; renderPanel(true); });
     const so = body.querySelector('#showObs'); so.onchange = () => { UI.showObs = so.checked; renderPanel(true); };
-    body.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { UI.draft = newDraft(S.designs[+b.dataset.edit]); renderPanel(true); });
+    body.querySelectorAll('[data-up]').forEach(b => b.onclick = ev => { ev.stopPropagation(); UI.designSel = +b.dataset.up; renderPanel(true); const btn = body.ownerDocument.querySelector('[data-edit="' + b.dataset.up + '"]'); if (btn) btn.click(); });
+    body.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+      const d = S.designs[+b.dataset.edit];
+      if (techSum(d.tech) < techSum(e.tech)) {
+        const base = d.name.replace(/ Mk [IVX]+$/, ''); const mk = (d.name.match(/ Mk ([IVX]+)$/) || [0, 'I'])[1]; const R = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']; const next = R[Math.min(9, R.indexOf(mk) + 1)];
+        const nd = Sim.cmd.design(S, PLAYER, base + ' Mk ' + next, Object.assign({}, d.comps));
+        Sim.cmd.obsolete(S, d.id, true);
+        let swapped = 0; for (const it of e.shipQueue) if (it.design === d.id && !it.started) { it.design = nd.id; swapped++; }
+        for (const it of e.queue) if (it.design === d.id && !it.started) { it.design = nd.id; swapped++; }
+        UI.designSel = nd.id; UI.draft = { name: nd.name + ' variant', comps: Object.assign({}, nd.comps) };
+        toast(nd.name + ' drawn with current tech: ' + fmtSpd(nd.stats.speed) + ', ' + fmtN(nd.stats.dps, 1) + ' dmg/s (was ' + fmtSpd(d.stats.speed) + ', ' + fmtN(d.stats.dps, 1) + ').' + (swapped ? ' ' + swapped + ' queued build' + (swapped > 1 ? 's' : '') + ' switched to it.' : ''), 'good');
+      } else UI.draft = newDraft(d);
+      renderPanel(true);
+    });
     body.querySelectorAll('[data-obs]').forEach(b => b.onclick = () => { const d = S.designs[+b.dataset.obs]; Sim.cmd.obsolete(S, d.id, !d.obsolete); renderPanel(true); });
     body.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { UI.draft = { name: 'New ' + b.dataset.tpl, comps: Sim.templateComps(e, b.dataset.tpl) }; renderPanel(true); });
     body.querySelector('#dname').oninput = ev => dr.name = ev.target.value;
@@ -951,6 +994,7 @@ function showMenu() {
   modal('<div class="row"><h2>Menu</h2><span class="sp"></span><button class="ghost" id="mx" aria-label="Close">✕</button></div>' +
     '<div class="act" style="margin:14px 0"><button class="pri" id="m-save">Save in browser</button><button id="m-load"' + (hasSave() ? '' : ' disabled') + '>Load browser save</button><button id="m-exp">Export save</button><button id="m-imp">Import save</button><button id="m-help">How to play</button><button class="danger" id="m-new">New game</button></div>' +
     '<h3>Settings</h3><div class="form" style="margin-top:8px"><label for="s-ap">Auto-pause</label><label class="row"><input type="checkbox" id="s-ap"' + (UI.autoPause ? ' checked' : '') + '> Pause on hostile contact, colony events and ruins</label>' +
+    '<label>Battles</label><label class="row"><input type="checkbox" id="s-pb"' + (UI.pauseOnBattle !== false ? ' checked' : '') + '> Pause when a battle begins</label>' +
     '<label for="s-cs">Combat speed</label><select id="s-cs">' + [[10, '10 seconds per second'], [30, '30 seconds per second'], [60, '1 minute per second'], [300, '5 minutes per second'], [1e9, 'Never slow down']].map(([v, l]) => '<option value="' + v + '"' + (UI.combatSpeed === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
     '<p class="faint" style="font-size:12.5px;margin-top:16px">Autosaves to this browser every two minutes. Browser saves can be cleared by the browser; Export keeps a copy you control.</p>');
   $('#mx').onclick = closeModal;
@@ -962,6 +1006,7 @@ function showMenu() {
   $('#m-new').onclick = () => showTitle();
   $('#s-ap').onchange = ev => UI.autoPause = ev.target.checked;
   $('#s-cs').onchange = ev => UI.combatSpeed = +ev.target.value;
+  $('#s-pb').onchange = ev => UI.pauseOnBattle = ev.target.checked;
 }
 function showExport() {
   const data = Sim.serialize(S);
@@ -992,14 +1037,54 @@ function showOver() {
 }
 $('#menuBtn').onclick = () => S ? showMenu() : showTitle();
 
+function battleFleets(sysId) {
+  const ours = Object.values(S.fleets).filter(f => f.emp === PLAYER && f.sys === sysId && f.ships.length);
+  const theirs = Object.values(S.fleets).filter(f => f.emp !== PLAYER && f.sys === sysId && P().det[f.id] && f.ships.length && Sim.fleetArmed(S, f));
+  return { ours, theirs };
+}
+function renderBattle() {
+  const box = $('#battle'); const cs = S && Sim.combatState(S);
+  if (!S || !cs || cs.state !== 2) { box.hidden = true; UI.battleSys = null; return; }
+  let sys = UI.battleSys;
+  if (sys == null || !battleFleets(sys).theirs.length) { sys = null; for (const f of Object.values(S.fleets)) if (f.emp === PLAYER && battleFleets(f.sys).theirs.length) { sys = f.sys; if (f.sys === UI.sysId) break; } UI.battleSys = sys; }
+  if (sys == null) { box.hidden = true; return; }
+  if (busy(box)) return;
+  const { ours, theirs } = battleFleets(sys);
+  const mobileAll = ours.filter(f => !Sim.isStationFleet(S, f)); const mobile = mobileAll.filter(f => Sim.fleetArmed(S, f));
+  const inbound = Object.values(S.missiles).filter(m => S.fleets[m.tf] && S.fleets[m.tf].emp === PLAYER && m.sys === sys).length;
+  const outbound = Object.values(S.missiles).filter(m => m.emp === PLAYER && m.sys === sys).length;
+  const hp = fl => { let h = 0, m = 0; for (const f of fl) for (const id of f.ships) { const sh = S.ships[id]; const st = S.designs[sh.d].stats; h += sh.structure + sh.armor + sh.shield; m += st.structure + st.armor + st.shield; } return m ? h / m : 0; };
+  const a = Sim.assess(S, ours, theirs); const col = a.ratio >= 1.3 ? 'var(--good)' : a.ratio >= 0.8 ? 'var(--warn)' : 'var(--bad)';
+  const side = (l, fl, c) => { const n = fl.reduce((s, f) => s + f.ships.length, 0); const h = hp(fl); return '<div><div class="dim" style="font-size:12px">' + l + '</div><div class="m" style="font-size:16px;color:' + c + '">' + n + ' ship' + (n === 1 ? '' : 's') + '</div>' + bar(h, 1, 'h') + '<div class="dim" style="font-size:11.5px">' + Math.round(h * 100) + '% intact</div></div>'; };
+  const st0 = mobile[0] && mobile[0].stance;
+  box.hidden = false;
+  box.innerHTML = '<div class="row" style="margin-bottom:6px"><b>Battle of ' + esc(S.systems[sys].name) + '</b><span class="sp"></span><span style="color:' + col + ';font-size:12.5px">' + esc(a.verdict) + '</span></div>' +
+    '<div class="grid2">' + side('Our forces', ours, '#8fdcff') + side(theirs.some(f => S.empires[f.emp].monster) ? 'Sentinels' : S.empires[theirs[0].emp].name, theirs, '#ff8aa0') + '</div>' +
+    '<div class="dim" style="font-size:12px;margin:6px 0">Missiles in flight: ' + inbound + ' incoming, ' + outbound + ' ours' + (a.notes[0] ? ' · ' + esc(a.notes[0]) : '') + '</div>' +
+    '<div class="row" style="gap:6px"><button class="sm ' + (UI.paused ? 'pri' : '') + '" id="bt-pp">' + (UI.paused ? 'Resume' : 'Pause') + '</button>' +
+    (!mobile.length && mobileAll.length ? '<button class="sm danger" id="bt-ret">Retreat</button>' : '') + (mobile.length ? '<div class="seg">' + [['engage', 'Close in'], ['standoff', 'Keep range'], ['hold', 'Hold']].map(([k, l]) => '<button data-bst="' + k + '" class="' + (st0 === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div><button class="sm danger" id="bt-ret">Retreat</button>' : '<span class="dim" style="font-size:12px">Only stations are fighting here.</span>') +
+    '<span class="sp"></span><button class="sm ghost" id="bt-view">View</button></div>';
+  $('#bt-pp').onclick = () => { setPaused(!UI.paused); renderBattle(); };
+  box.querySelectorAll('[data-bst]').forEach(b => b.onclick = () => { for (const f of mobile) { Sim.cmd.stance(S, f.id, b.dataset.bst); if (!f.orders.length || f.orders[0].type !== 'attack') { const t = theirs.slice().sort((x, y) => Math.hypot(x.x - f.x, x.y - f.y) - Math.hypot(y.x - f.x, y.y - f.y))[0]; if (t) Sim.cmd.orders(S, f.id, [{ type: 'attack', fleet: t.id }]); } } renderBattle(); renderInsp(true); });
+  const rt = $('#bt-ret'); if (rt) rt.onclick = () => {
+    for (const f of mobileAll) {
+      Sim.cmd.stance(S, f.id, 'evade'); let best = null, bl = Infinity;
+      for (const c of Object.values(S.colonies).filter(c => c.emp === PLAYER)) { const p = Sim.findPath(S, P(), f.sys, c.sys); if (!p) continue; const v = p.length * 100 + (c.sys === f.sys ? 50 : 0) + (c.inst.shipyard ? 0 : 5); if (v < bl) { bl = v; best = c; } }
+      if (best) issue(f, best.sys, { type: 'body', body: best.body });
+    }
+    toast('Fleets ordered to break off and fall back.', ''); renderBattle();
+  };
+  $('#bt-view').onclick = () => { focusSys(sys); UI.wasCombat = false; zoomToBattle(); };
+}
 function zoomToBattle() {
   let best = null, bd = Infinity;
   for (const a of Object.values(S.fleets)) { if (a.emp !== PLAYER) continue; for (const b of Object.values(S.fleets)) { if (b.emp === PLAYER || b.sys !== a.sys || !P().det[b.id] || !Sim.fleetArmed(S, b)) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); const r = Math.max(Sim.fleetRanges(S, a).max, Sim.fleetRanges(S, b).max); if (d > r * 1.1 + 2e5) continue; if (d < bd) { bd = d; best = [a, b]; } } }
-  if (!best) return;
-  const [a, b] = best; focusSys(a.sys); const c = cam();
+  if (!best) return false;
+  const [a, b] = best; focusSys(a.sys); UI.battleSys = a.sys; const c = cam();
   c.x = (a.x + b.x) / 2; c.y = (a.y + b.y) / 2; c.s = Math.min(1 / 2000, Math.min(W, H) * 0.55 / Math.max(bd, 2e4));
   if (!UI.sel) select({ k: 'fleet', id: a.id });
-  toast('Battle in ' + S.systems[a.sys].name + '. Time slowed; zoomed to the fight.', 'bad');
+  return Object.values(S.fleets).some(f => f.emp === PLAYER && f.sys === a.sys && Sim.fleetArmed(S, f));
+
 }
 /* ---------- loop ---------- */
 let last = performance.now(), uiTick = 0, saveTick = 0;
@@ -1010,12 +1095,12 @@ function frame(ts) {
     if (cs.state === 2) sp = Math.min(sp, UI.combatSpeed);
     try { Sim.advance(S, sp * rdt, { stopOnInterrupt: true, maxSteps: 4000, budgetMs: 14, stopOnCombat: cs.state !== 2 }); } catch (err) { console.error(err); setPaused(true); toast('Simulation error: ' + err.message, 'bad'); }
     processEvents(); handleInterrupt();
-    if (cs.state === 2 && !UI.wasCombat) zoomToBattle();
+    if (cs.state === 2 && !UI.wasCombat) { const armedFight = zoomToBattle(); if (UI.pauseOnBattle !== false && armedFight) { setPaused(true); toast('Battle! Check the odds in the battle panel, choose how to fight, then resume.', 'bad'); } }
     UI.wasCombat = cs.state === 2;
   } else if (S && S.interrupt) { processEvents(); handleInterrupt(); }
   draw();
   uiTick += rdt; saveTick += rdt;
-  if (uiTick > 0.4 && S) { uiTick = 0; renderTop(); renderInsp(); renderPanel(); renderObj(); }
+  if (uiTick > 0.4 && S) { uiTick = 0; renderTop(); renderInsp(); renderPanel(); renderObj(); renderBattle(); }
   if (saveTick > 120 && S) { saveTick = 0; saveLocal(true); }
   requestAnimationFrame(frame);
 }

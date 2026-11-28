@@ -299,7 +299,7 @@ const alive = (S, sh, c) => Math.max(0, (D(S, sh).comps[c] || 0) - (sh.lost[c] |
 function shipSpeed(S, sh) {
   const d = D(S, sh); const st = d.stats; if (st.station) return 0;
   let sp = st.speed * (st.thrust > 0 ? alive(S, sh, 'engine') / d.comps.engine : 0);
-  if (sh.fuel <= 0) sp = Math.min(sp, 60);
+  if (sh.fuel <= 0 && !S.empires[sh.emp].monster) sp = Math.min(sp, 60);
   return sp;
 }
 function shipSensor(S, sh) { const d = D(S, sh); return 0.5 + alive(S, sh, 'sensor') * (d.stats.per.sensor ? d.stats.per.sensor.sensor : 0); }
@@ -669,9 +669,9 @@ function updateDetection(S) {
       for (const f of enemies) {
         const k = Math.sqrt(Math.max(50, fleetMass(S, f)) / 1000) * 1e6;
         if (src.some(s => dist(s[0], s[1], f.x, f.y) <= s[2] * k)) {
-          det[f.id] = 1;
+          det[f.id] = 1; const seenRecently = e.contacts[f.id] && S.time - e.contacts[f.id].t < 2 * DAY;
           e.contacts[f.id] = { x: f.x, y: f.y, t: S.time, sys: f.sys, n: f.ships.length, emp: f.emp, mass: fleetMass(S, f), str: fleetStrength(S, f), station: isStationFleet(S, f) };
-          if (!prev[f.id]) {
+          if (!prev[f.id] && !seenRecently) {
             const sysName = S.systems[f.sys].name;
             const armed = fleetArmed(S, f);
             ev(S, e.id, 'contact', 'Contact: ' + f.ships.length + ' ' + S.empires[f.emp].name + ' ship' + (f.ships.length > 1 ? 's' : '') + (armed ? '' : ' (unarmed)') + ' detected in ' + sysName + '.', { sys: f.sys, fleet: f.id, interrupt: armed || isStationFleet(S, f) });
@@ -777,9 +777,9 @@ function stepFleets(S, dt) {
     let tactical = null;
     if (o && o.type === 'attack') tactical = S.fleets[o.fleet];
     else if (!o && f.auto && sp > 0 && fleetArmed(S, f)) {
-      const r = e.monster ? 15e6 : 25e6;
+      const r = e.monster ? 12e6 : 25e6;
       const t = nearestThreat(S, f, r, false);
-      if (t && (!e.monster || !f.home || dist(...bodyPos(S, S.bodies[f.home]), t.x, t.y) < 20e6)) tactical = t;
+      if (t && (!e.monster || !f.home || dist(...bodyPos(S, S.bodies[f.home]), t.x, t.y) < 7e6)) tactical = t;
     }
     if (tactical && tactical.sys === f.sys && tactical.ships.length && sp > 0) {
       const tgt = orderTarget(S, f, { type: 'attack', fleet: tactical.id });
@@ -799,13 +799,14 @@ function stepFleets(S, dt) {
     }
     // evasive civilians flee from armed threats when idle or travelling
     if (f.stance === 'evade' && sp > 0 && !fleetArmed(S, f)) {
-      const t = nearestThreat(S, f, 2.5e6, true);
+      let t = nearestThreat(S, f, 12e6, true);
+      if (t && dist(f.x, f.y, t.x, t.y) > Math.max(2.5e6, fleetRanges(S, t).max * 1.3 + 1e6)) t = null;
       if (t) {
         f.orbit = null; moveAway(S, f, t.x, t.y, sp, dt); f._evade = (f._evade || 0) + dt;
-        if (f._evade > DAY && f.orders.length) { f.orders = []; f.autoSurvey = false; ev(S, f.emp, 'fleet', f.name + ' broke off its orders: armed hostiles block the way in ' + S.systems[f.sys].name + '.', { sys: f.sys, fleet: f.id }); if (e.ai) { e.ai.avoid = e.ai.avoid || {}; e.ai.avoid[f.sys] = 1; } }
+        if (f._evade > 6 * HOUR && f.orders.length) { f._evade = 0; if (f.orders[0].type === 'survey' && e.known[f.sys] && !e.known[f.sys].surveyed) completeSurvey(S, e, f, S.systems[f.sys], true); f.orders = []; f.avoidSys = f.sys; ev(S, f.emp, 'fleet', f.name + ' broke off its orders: armed hostiles block the way in ' + S.systems[f.sys].name + '.', { sys: f.sys, fleet: f.id }); if (e.ai) { e.ai.avoid = e.ai.avoid || {}; e.ai.avoid[f.sys] = 1; } }
         continue;
       }
-      f._evade = 0;
+      if (f._evade) f._evade = Math.max(0, f._evade - dt * 0.1);
     }
     // monsters return home
     if (e.monster && !o && f.home) { const b = S.bodies[f.home]; const p = bodyPos(S, b); if (dist(f.x, f.y, p[0], p[1]) > 1e5) { if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; continue; } }
@@ -814,11 +815,7 @@ function stepFleets(S, dt) {
       if (f.anchor != null && f.auto && sp > 0 && !e.monster) { const b = S.bodies[f.anchor]; if (b && b.sys === f.sys) { const p = bodyPos(S, b); if (moveToward(S, f, p[0], p[1], sp, dt)) f.orbit = b.id; } }
       continue;
     }
-    if (o.type === 'survey') {
-      const k = e.known[f.sys]; if (k && k.surveyed) { f.orders.shift(); continue; }
-      if (f.orbit != null) { const p = bodyPos(S, S.bodies[f.orbit]); f.x = p[0]; f.y = p[1]; }
-      continue;
-    }
+    if (o.type === 'survey') { surveyStep(S, f, o, sp, dt); continue; }
     const tgt = orderTarget(S, f, o);
     if (!tgt) { f.orders.shift(); continue; }
     if (sp <= 0) { if (o.type !== 'attack') f.orders.shift(); continue; }
@@ -924,27 +921,42 @@ function dailyRuins(S) {
 }
 
 /* ---------- Survey ---------- */
-function dailySurvey(S) {
-  for (const fid in S.fleets) {
-    const f = S.fleets[fid]; const o = f.orders[0]; if (!o || o.type !== 'survey') continue;
-    const e = S.empires[f.emp]; const k = e.known[f.sys] || (e.known[f.sys] = { surveyed: false, progress: 0 });
-    if (k.surveyed) continue;
-    let pts = 0; for (const id of f.ships) { const sh = S.ships[id]; const d = D(S, sh); if (d.comps.survey) pts += d.stats.survey * alive(S, sh, 'survey') / d.comps.survey; }
-    if (!pts) { f.orders.shift(); ev(S, e.id, 'fleet', f.name + ' has no survey suite.', { sys: f.sys }); continue; }
-    const sys = S.systems[f.sys]; const need = 20 + 4 * sys.bodies.length;
-    k.progress += pts / need;
-    if (k.progress >= 1) {
-      k.surveyed = true; k.progress = 1;
-      for (const j of sys.jps) e.jpKnown[j] = 1;
-      for (const b of sys.bodies) S.bodies[b].surveyed[e.id] = 1;
-      const best = sys.bodies.map(b => S.bodies[b]).filter(b => b.hab > 0).sort((a, b) => b.hab - a.hab)[0];
-      ev(S, e.id, 'survey', 'Survey of ' + sys.name + ' complete: ' + sys.bodies.length + ' bodies, ' + sys.jps.length + ' jump point' + (sys.jps.length === 1 ? '' : 's') + '.' + (best ? ' ' + best.name + ' is habitable (' + Math.round(best.hab * 100) + '%).' : ''), { sys: sys.id, fleet: f.id });
-      for (const b of sys.bodies) { const bb = S.bodies[b]; if (bb.ruins && !bb.ruinsTaken) { if (!checkRuins(S, e, bb)) ev(S, e.id, 'ruins', 'Precursor ruins detected on ' + bb.name + '. Destroy the guardians, then bring a survey ship to ' + bb.name + ' to excavate.', { sys: sys.id }); } }
-      f.orders.shift();
-    }
+function surveyPower(S, f) { let pts = 0; for (const id of f.ships) { const sh = S.ships[id]; const d = D(S, sh); if (d.comps.survey) pts += d.stats.survey * alive(S, sh, 'survey') / d.comps.survey; } return pts; }
+function surveyTargets(S, e, sysId) { return S.systems[sysId].bodies.map(id => S.bodies[id]).filter(b => b.parent == null && !b.surveyed[e.id]); }
+function surveyStep(S, f, o, sp, dt) {
+  const e = S.empires[f.emp]; const k = e.known[f.sys] || (e.known[f.sys] = { surveyed: false, progress: 0 });
+  if (k.surveyed) { f.orders.shift(); return; }
+  const pw = surveyPower(S, f);
+  if (!pw) { f.orders.shift(); ev(S, e.id, 'fleet', f.name + ' has no working survey suite.', { sys: f.sys }); return; }
+  const sys = S.systems[f.sys]; const prim = sys.bodies.map(id => S.bodies[id]).filter(b => b.parent == null);
+  let t = o.body != null ? S.bodies[o.body] : null;
+  if (!t || t.surveyed[e.id] || t.sys !== f.sys) {
+    const threats = Object.values(e.contacts).filter(c => c.sys === f.sys && (c.str || 0) > 0 && S.time - c.t < 90 * DAY);
+    const left = surveyTargets(S, e, f.sys).filter(b => { const bp = bodyPos(S, b); return !threats.some(c => dist(c.x, c.y, bp[0], bp[1]) < 30e6); });
+    if (!left.length) { completeSurvey(S, e, f, sys, threats.length > 0); f.orders.shift(); return; }
+    let best = null, bd = Infinity; for (const b of left) { const p = bodyPos(S, b); const d = dist(f.x, f.y, p[0], p[1]); if (d < bd) { bd = d; best = b; } }
+    t = best; o.body = t.id; o.dwell = null;
   }
+  const p = bodyPos(S, t);
+  if (dist(f.x, f.y, p[0], p[1]) > 2e5) { f.orbit = null; moveToward(S, f, p[0], p[1], sp, dt); return; }
+  f.x = p[0]; f.y = p[1];
+  if (o.dwell == null) o.dwell = 1.5 * DAY / pw;
+  o.dwell -= dt; if (o.dwell > 0) return;
+  t.surveyed[e.id] = 1;
+  for (const id of sys.bodies) if (S.bodies[id].parent === t.id) S.bodies[id].surveyed[e.id] = 1;
+  k.progress = prim.filter(b => b.surveyed[e.id]).length / prim.length;
+  if (e.isPlayer && (t.hab >= 0.2 || (t.ruins && !t.ruinsTaken))) ev(S, e.id, 'survey', t.name + ' surveyed: ' + (t.ruins ? 'precursor ruins found!' : 'habitable (' + Math.round(t.hab * 100) + '% of Earth).'), { sys: sys.id });
+  o.body = null;
 }
-
+function completeSurvey(S, e, f, sys, guarded) {
+  const k = e.known[sys.id]; k.surveyed = true; k.progress = 1;
+  for (const j of sys.jps) e.jpKnown[j] = 1;
+  for (const b of sys.bodies) S.bodies[b].surveyed[e.id] = 1;
+  const best = sys.bodies.map(b => S.bodies[b]).filter(b => b.hab > 0).sort((a, b) => b.hab - a.hab)[0];
+  ev(S, e.id, 'survey', 'Survey of ' + sys.name + ' complete: ' + sys.bodies.length + ' bodies, ' + sys.jps.length + ' jump point' + (sys.jps.length === 1 ? '' : 's') + '.' + (guarded ? ' Some worlds were only observed from a distance: hostile ships guard them.' : '') + (best ? ' Best world: ' + best.name + ' (' + Math.round(best.hab * 100) + '% of Earth).' : ''), { sys: sys.id, fleet: f.id });
+  for (const b of sys.bodies) { const bb = S.bodies[b]; if (bb.ruins && !bb.ruinsTaken) { if (!checkRuins(S, e, bb)) ev(S, e.id, 'ruins', 'Precursor ruins detected on ' + bb.name + '. Destroy the guardians, then bring a survey ship to ' + bb.name + ' to excavate.', { sys: sys.id }); } }
+}
+function dailySurvey(S) { /* surveys now happen in flight: see surveyStep */ }
 /* ---------- Combat ---------- */
 function destroyShip(S, sh, killerEmp, quiet) {
   const f = S.fleets[sh.fleet]; const e = S.empires[sh.emp];
@@ -1099,11 +1111,54 @@ function combatState(S) {
       const d = dist(a.f.x, a.f.y, b.f.x, b.f.y);
       const canA = a.armed && d <= a.r * 1.05 + 2e5 && detected(S, a.f.emp, b.f);
       const canB = b.armed && d <= b.r * 1.05 + 2e5 && detected(S, b.f.emp, a.f);
-      if (canA || canB) { const pl = a.f.emp === PLAYER ? a : b.f.emp === PLAYER ? b : null; const foe = pl === a ? b : a; state = Math.max(state, pl && foe.armed ? 2 : 1); if (pl) player = true; }
+      if (canA || canB) { const pl = a.f.emp === PLAYER ? a : b.f.emp === PLAYER ? b : null; const foe = pl === a ? b : a; state = Math.max(state, pl && foe.armed && pl.armed ? 2 : 1); if (pl) player = true; }
       else { const thr = Math.max(a.armed ? a.r : 0, b.armed ? b.r : 0) + 2e5; const cs = a.sp + b.sp; if (cs > 0) safe = Math.min(safe, Math.max(0, d - thr) / cs); }
     }
   }
   return { state, safe: Math.max(5, safe), player };
+}
+
+/* ---------- Engagement assessment ---------- */
+function sideInfo(S, fleets) {
+  let str = 0, ships = 0, dps = 0, hp = 0, reachMin = Infinity, reachMax = 0, speed = Infinity, pd = 0, pdc = 0, mPerMin = 0, mDmg = 0, beamRange = 0;
+  for (const f of fleets) {
+    str += fleetStrength(S, f); const R = fleetRanges(S, f); if (R.max) { reachMax = Math.max(reachMax, R.max); reachMin = Math.min(reachMin, R.min); }
+    speed = Math.min(speed, isStationFleet(S, f) ? 0 : fleetSpeed(S, f));
+    for (const id of f.ships) {
+      const sh = S.ships[id]; const st = D(S, sh).stats; ships++; hp += sh.structure + sh.armor + sh.shield; if (shipArmed(S, sh)) dps += st.dps;
+      const n = alive(S, sh, 'pd'); pd += n; if (n) pdc = Math.max(pdc, st.pdChance);
+      const l = alive(S, sh, 'launcher'); if (l && sh.ammo > 0) { mPerMin += l * 60 / st.per.launcher.reload; mDmg = st.per.launcher.dmg; }
+      for (const w of ['laser', 'railgun']) if (alive(S, sh, w)) beamRange = Math.max(beamRange, st.per[w].range);
+    }
+  }
+  return { str, ships, dps, hp, reachMin: reachMin === Infinity ? 0 : reachMin, reachMax, speed: speed === Infinity ? 0 : speed, pd, pdc, mPerMin, mDmg, beamRange };
+}
+function assess(S, ours, theirs) {
+  const A = sideInfo(S, ours), B = sideInfo(S, theirs);
+  const ratio = B.str > 0 ? A.str / B.str : (A.str > 0 ? 99 : 1);
+  const notes = [];
+  let verdict;
+  if (!A.dps) verdict = 'We have no working weapons. Stay away.';
+  else if (!B.dps) verdict = 'They are unarmed. Easy prey.';
+  else if (ratio >= 2) verdict = 'Decisive advantage. Expect a clean win.';
+  else if (ratio >= 1.3) verdict = 'We are favored, but expect losses.';
+  else if (ratio >= 0.8) verdict = 'An even fight. Tactics will decide it.';
+  else if (ratio >= 0.45) verdict = 'They are stronger. Likely defeat unless tactics tip it.';
+  else verdict = 'Hopeless. Do not engage.';
+  if (A.reachMax && B.reachMax) {
+    if (A.reachMax > B.reachMax * 1.3 && A.speed > B.speed * 1.05) notes.push('We outrange and outrun them: Standoff stance lets us hit them while staying out of their reach.');
+    else if (A.reachMax > B.reachMax * 1.3) notes.push('We outrange them, but they are as fast as we are, so they can close the gap.');
+    if (B.reachMax > A.reachMax * 1.3 && B.speed >= A.speed) notes.push('They outrange us and can keep away: we will take fire before ours lands.');
+    else if (B.reachMax > A.reachMax * 1.3) notes.push('They outrange us. Engage stance closes the distance quickly; we are faster.');
+  }
+  if (B.mPerMin > 0) {
+    const pdPerMin = A.pd * 12 * A.pdc;
+    notes.push(pdPerMin >= B.mPerMin ? 'Our point defense can handle their missile volleys.' : 'Their missiles (~' + Math.round(B.mPerMin) + '/min) will overwhelm our point defense (~' + Math.round(pdPerMin) + ' kills/min).');
+  }
+  if (A.mPerMin > 0 && B.pd > 0) { const pdB = B.pd * 12 * B.pdc; if (pdB >= A.mPerMin) notes.push('Their point defense will shoot down most of our missiles.'); }
+  if (B.speed > A.speed * 1.1 && A.speed > 0) notes.push('They are faster: we cannot escape if this goes badly.');
+  else if (A.speed > B.speed * 1.1) notes.push('We are faster and can break off if needed.');
+  return { ratio, verdict, notes, A, B };
 }
 
 /* ---------- AI ---------- */
@@ -1150,15 +1205,15 @@ function aiTargets(S, e) {
 function autoSurvey(S, e, f, avoid) {
   const myFleets = Object.values(S.fleets).filter(g => g.emp === e.id);
   const k = e.known[f.sys];
+  if (f.avoidSys != null) avoid = Object.assign({}, avoid, { [f.avoidSys]: 1 });
   if (k && !k.surveyed && !avoid[f.sys]) { f.orders = [{ type: 'survey' }]; return 'survey'; }
   const claimed = new Set(myFleets.filter(g => g !== f).flatMap(g => g.orders.filter(o => o.type === 'jump').map(o => o.jp).concat(g._target ? [g._target] : [])));
   const here = S.systems[f.sys].jps.filter(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
-  if (here.length && !avoid[f.sys]) { f.orders = [{ type: 'jump', jp: here[0] }]; f._target = here[0]; return 'jump'; }
+  if (here.length) { f.orders = [{ type: 'jump', jp: here[0] }]; f._target = here[0]; return 'jump'; }
   let best = null, bl = Infinity;
   for (const sid in e.known) {
-    if (avoid[sid]) continue;
-    const needs = !e.known[sid].surveyed || S.systems[sid].jps.some(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
-    if (!needs) continue; const p = findPath(S, e, f.sys, +sid); if (p && p.length < bl && p.every(j => !avoid[S.jps[S.jps[j].dest].sys])) { bl = p.length; best = +sid; }
+    const needs = (!e.known[sid].surveyed && !avoid[sid]) || S.systems[sid].jps.some(j => e.jpKnown[j] && !e.jpExplored[j] && !claimed.has(j));
+    if (!needs) continue; const p = findPath(S, e, f.sys, +sid); if (p && p.length < bl) { bl = p.length; best = +sid; }
   }
   if (best != null && best !== f.sys) { orderGoto(S, f, best, null); return 'move'; }
   const home = S.bodies[e.home];
@@ -1399,7 +1454,7 @@ const api = {
   newGame, step, advance, combatState, cmd, serialize, deserialize,
   designStats, maxHull, bodyPos, colonyAt, colonyCap, colonyReq, colonyEff, colonyOutput, habCap, garrison, computeRates,
   fleetSpeed, fleetRanges, fleetStrength, fleetArmed, fleetMass, fleetTroops, isStationFleet, shipSpeed, shipSensor, alive, shipArmed,
-  findPath, orderLabel, orderTarget, orderEndSys, detected, enemyFleetsIn, sensorSources, templateComps, canAfford, orbitContested,
+  findPath, orderLabel, assess, sideInfo, surveyPower, orderTarget, orderEndSys, detected, enemyFleetsIn, sensorSources, templateComps, canAfford, orbitContested,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
