@@ -977,7 +977,7 @@ function showTitle() {
     '<label for="ng-diff">Difficulty</label><select id="ng-diff"><option value="easy">Relaxed: rival builds slower, attacks later</option><option value="normal" selected>Standard</option><option value="hard">Hard: rival out-produces you</option></select>' +
     '<label for="ng-size">Galaxy</label><select id="ng-size"><option value="12">Compact (12 systems)</option><option value="16" selected>Standard (16 systems)</option><option value="22">Large (22 systems)</option></select>' +
     '<label for="ng-seed">Seed</label><input id="ng-seed" type="number" value="' + Math.floor(Math.random() * 1e6) + '"></div>' +
-    '<div class="row" style="margin-top:18px"><button class="pri" id="ng-go">New game</button>' + (hasSave() ? '<button id="ng-cont">Continue saved game</button>' : '') + '<button id="ng-imp">Import save</button><span class="sp"></span><button class="ghost" id="ng-help">How to play</button></div>', false);
+    '<div class="row" style="margin-top:18px"><button class="pri" id="ng-go">New game</button>' + (hasSave() ? '<button id="ng-cont">Continue saved game</button>' : '') + '<button id="ng-sk">Battle scenario</button><button id="ng-imp">Import save</button><span class="sp"></span><button class="ghost" id="ng-help">How to play</button></div>', false);
   heroCanvas(m.querySelector('canvas'));
   $('#ng-go').onclick = () => {
     S = Sim.newGame({ seed: +$('#ng-seed').value || 1, playerName: $('#ng-name').value.trim() || 'Terran Commonwealth', rivalName: $('#ng-rival').value.trim() || 'Vashti Hegemony', difficulty: $('#ng-diff').value, systems: +$('#ng-size').value });
@@ -987,12 +987,25 @@ function showTitle() {
   };
   const c = $('#ng-cont'); if (c) c.onclick = () => { try { loadState(localStorage.getItem(SAVE_KEY)); closeModal(); } catch (e) { toast('That save could not be read.', 'bad'); } };
   $('#ng-imp').onclick = () => showImport();
+  $('#ng-sk').onclick = startSkirmish;
   $('#ng-help').onclick = () => showHelp(showTitle);
+}
+function startSkirmish() {
+  S = Sim.newSkirmish({ seed: Math.floor(Math.random() * 1e6) });
+  const k = S.skirmish; const pf = S.fleets[k.pf], rf = S.fleets[k.rf]; UI.skStart = S.time;
+  UI.lastSeq = S.seq || 0; UI.cams = {}; UI.sel = null; UI.fleet = null; UI.draft = null; UI.objHidden = true; UI.wasCombat = false;
+  UI.panel = null; $('#panel').hidden = true;
+  closeModal(); UI.sysId = k.sys; setView('system'); setPaused(true); renderObj();
+  setTimeout(() => { const c = cam(); c.x = (pf.x + rf.x) / 2; c.y = (pf.y + rf.y) / 2; c.s = Math.min(W - 360, H) * 0.7 / Math.hypot(pf.x - rf.x, pf.y - rf.y); select({ k: 'fleet', id: pf.id }); }, 0);
+  modal('<h2>Battle scenario</h2><p>Your <b class="me">Strike Group</b> (4 Kestrel laser frigates, 3 Javelin missile boats) has met a <b class="foe">Hegemony battle line</b> 14 million km away in an empty system. Both sides have the same technology. The assessment calls it roughly even; how you fight decides it.</p>' +
+    '<ul class="dim" style="padding-left:18px;font-size:13.5px"><li>Click the enemy to see its ships and the odds.</li><li>Set your stance in the right-hand panel: Engage closes in, Standoff keeps your distance.</li><li>You can split the group (tick ships, then Detach) and give each part its own orders.</li><li>The game pauses when shooting starts. Space pauses and resumes; time slows during the fight.</li></ul>' +
+    '<div class="row" style="margin-top:14px"><button class="pri" id="sk-go">Take command</button></div>');
+  $('#sk-go').onclick = closeModal;
 }
 function showMenu() {
   setPaused(true);
   modal('<div class="row"><h2>Menu</h2><span class="sp"></span><button class="ghost" id="mx" aria-label="Close">✕</button></div>' +
-    '<div class="act" style="margin:14px 0"><button class="pri" id="m-save">Save in browser</button><button id="m-load"' + (hasSave() ? '' : ' disabled') + '>Load browser save</button><button id="m-exp">Export save</button><button id="m-imp">Import save</button><button id="m-help">How to play</button><button class="danger" id="m-new">New game</button></div>' +
+    '<div class="act" style="margin:14px 0"><button class="pri" id="m-save">Save in browser</button><button id="m-load"' + (hasSave() ? '' : ' disabled') + '>Load browser save</button><button id="m-exp">Export save</button><button id="m-imp">Import save</button><button id="m-help">How to play</button><button id="m-sk">Battle scenario</button><button class="danger" id="m-new">New game</button></div>' +
     '<h3>Settings</h3><div class="form" style="margin-top:8px"><label for="s-ap">Auto-pause</label><label class="row"><input type="checkbox" id="s-ap"' + (UI.autoPause ? ' checked' : '') + '> Pause on hostile contact, colony events and ruins</label>' +
     '<label>Battles</label><label class="row"><input type="checkbox" id="s-pb"' + (UI.pauseOnBattle !== false ? ' checked' : '') + '> Pause when a battle begins</label>' +
     '<label for="s-cs">Combat speed</label><select id="s-cs">' + [[10, '10 seconds per second'], [30, '30 seconds per second'], [60, '1 minute per second'], [300, '5 minutes per second'], [1e9, 'Never slow down']].map(([v, l]) => '<option value="' + v + '"' + (UI.combatSpeed === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
@@ -1004,6 +1017,7 @@ function showMenu() {
   $('#m-imp').onclick = () => showImport();
   $('#m-help').onclick = () => showHelp(showMenu);
   $('#m-new').onclick = () => showTitle();
+  $('#m-sk').onclick = startSkirmish;
   $('#s-ap').onchange = ev => UI.autoPause = ev.target.checked;
   $('#s-cs').onchange = ev => UI.combatSpeed = +ev.target.value;
   $('#s-pb').onchange = ev => UI.pauseOnBattle = ev.target.checked;
@@ -1032,6 +1046,11 @@ function showHelp(back) {
   $('#mx').onclick = () => back ? back() : closeModal();
 }
 function showOver() {
+  if (S.over && S.over.skirmish) {
+    const k = S.skirmish; const pf = S.fleets[k.pf], rf = S.fleets[k.rf];
+    modal('<h2>' + (S.over.win ? 'Victory' : 'Defeat') + '</h2><p>' + esc(S.over.msg) + '</p><div class="kv" style="max-width:340px;margin:12px 0"><span>Battle lasted</span><span>' + fmtDur(S.time - (UI.skStart || S.time)) + '</span><span>Our ships left</span><span>' + (pf ? pf.ships.length : 0) + ' of 7</span><span>Enemy ships destroyed</span><span>' + P().stats.killed + '</span></div><div class="row"><button class="pri" id="sk-again">Fight again</button><button id="ov-keep">Look at the field</button><button class="ghost" id="ov-new">Main menu</button></div>');
+    $('#sk-again').onclick = startSkirmish; $('#ov-keep').onclick = closeModal; $('#ov-new').onclick = showTitle; return;
+  }
   modal('<h2>' + (S.over.win ? 'Victory' : 'Defeat') + '</h2><p style="font-size:16px">' + esc(S.over.msg) + '</p><div class="kv" style="max-width:340px;margin:12px 0"><span>Date</span><span>' + fmtDate(S.time, true) + '</span><span>Ships built</span><span>' + P().stats.built + '</span><span>Enemy ships destroyed</span><span>' + P().stats.killed + '</span><span>Ships lost</span><span>' + P().stats.lost + '</span><span>Colonies</span><span>' + Object.values(S.colonies).filter(c => c.emp === PLAYER).length + '</span></div><div class="row"><button class="pri" id="ov-new">New game</button><button id="ov-keep">Keep looking</button></div>');
   $('#ov-new').onclick = showTitle; $('#ov-keep').onclick = closeModal;
 }

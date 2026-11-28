@@ -1376,6 +1376,11 @@ function battleReports(S) {
 function step(S, dt) {
   S.time += dt;
   battleReports(S);
+  if (S.scenario === 'skirmish' && !S.over) {
+    const mine = Object.values(S.fleets).some(f => f.emp === PLAYER && f.ships.some(id => shipArmed(S, S.ships[id])));
+    const theirs = Object.values(S.fleets).some(f => f.emp === RIVAL && f.ships.some(id => shipArmed(S, S.ships[id])));
+    if (!mine || !theirs) { S.over = { win: !theirs && mine, msg: !theirs && mine ? 'The Hegemony battle line is destroyed or disarmed.' : 'Strike Group has been destroyed or disarmed.', skirmish: true }; ev(S, PLAYER, 'over', S.over.msg, { interrupt: true }); }
+  }
   stepFleets(S, dt);
   updateDetection(S);
   stepCombat(S, dt);
@@ -1444,6 +1449,44 @@ const cmd = {
   },
 };
 
+/* ---------- Battle scenario ---------- */
+function newSkirmish(opts) {
+  opts = opts || {};
+  const S = newGame({ seed: opts.seed || 4242, difficulty: 'normal' });
+  S.scenario = 'skirmish';
+  const P = S.empires[PLAYER], R = S.empires[RIVAL];
+  // a neutral, empty system one jump from Sol
+  const sol = S.systems[S.ids.sol];
+  const nb = sol.jps.map(j => S.systems[S.jps[S.jps[j].dest].sys]).find(sy => !Object.values(S.colonies).some(c => c.sys === sy.id) && !Object.values(S.fleets).some(f => f.sys === sy.id)) || S.systems[S.jps[S.jps[sol.jps[0]].dest].sys];
+  // clear everything mobile; both sides get equal tech
+  for (const id of Object.keys(S.fleets)) { const f = S.fleets[id]; if (f.emp !== SENTINEL) { for (const sid of f.ships) delete S.ships[sid]; delete S.fleets[id]; } }
+  for (const e of [P, R]) { e.tech = blankTech(1); e.tech.shields = 1; e.queue = []; e.shipQueue = []; }
+  P.known[nb.id] = { surveyed: true, progress: 1 }; for (const b of nb.bodies) S.bodies[b].surveyed[PLAYER] = 1; for (const j of nb.jps) P.jpKnown[j] = 1;
+  const mid = nb.bodies.map(id => S.bodies[id]).filter(b => b.parent == null).sort((a, b) => a.orbit - b.orbit)[Math.min(1, nb.bodies.length - 1)];
+  const c = mid ? bodyPos(S, mid) : [AU, 0];
+  // Commonwealth: fast lasers + missile boats. Hegemony: slower, heavier brawlers.
+  const pd = {
+    lancer: mkDesign(S, P, 'Kestrel', 'frigate', { engine: 6, fuel: 3, laser: 4, armor: 10, shield: 1, sensor: 1, pd: 2 }),
+    missile: mkDesign(S, P, 'Javelin', 'missile', { engine: 7, fuel: 4, launcher: 5, magazine: 5, armor: 8, sensor: 2, pd: 2 }),
+  };
+  const rd = {
+    brawler: mkDesign(S, R, 'Monolith', 'cruiser', { engine: 8, fuel: 4, railgun: 6, laser: 2, armor: 30, shield: 2, pd: 3, sensor: 1 }),
+    raider: mkDesign(S, R, 'Talon', 'frigate', { engine: 5, fuel: 3, laser: 3, launcher: 2, magazine: 2, armor: 10, pd: 1, sensor: 1 }),
+  };
+  const pf = mkFleet(S, P, 'Strike Group', nb.id, c[0] - 7e6, c[1], { stance: 'engage', auto: true });
+  for (let i = 0; i < 4; i++) mkShip(S, P, pd.lancer, pf);
+  for (let i = 0; i < 3; i++) mkShip(S, P, pd.missile, pf);
+  const rf = mkFleet(S, R, 'Hegemony Battle Line', nb.id, c[0] + 7e6, c[1], { stance: 'engage', auto: true });
+  for (let i = 0; i < 3; i++) mkShip(S, R, rd.brawler, rf);
+  for (let i = 0; i < 2; i++) mkShip(S, R, rd.raider, rf);
+  R.ai = null; // the battle line fights on its own; no strategic AI
+  S.skirmish = { sys: nb.id, pf: pf.id, rf: rf.id };
+  S.log = []; S.seq = 0;
+  ev(S, PLAYER, 'info', 'Battle scenario: Strike Group meets a Hegemony battle line in ' + nb.name + '.', {});
+  updateDetection(S);
+  return S;
+}
+
 /* ---------- Save / load ---------- */
 function serialize(S) { const c = Object.assign({}, S); delete c._pc; delete c._fresh; return JSON.stringify(c); }
 function deserialize(str) { const S = JSON.parse(str); S._pc = null; return S; }
@@ -1451,7 +1494,7 @@ function deserialize(str) { const S = JSON.parse(str); S._pc = null; return S; }
 const api = {
   AU, DAY, YEAR, HOUR, MIN, MIN_NAMES, PLAYER, RIVAL, SENTINEL,
   TECHS, TECH_ORDER, TECH_MAX, techCost, COMP, COMP_ORDER, WEAPONS, INST, INST_ORDER, TEMPLATES,
-  newGame, step, advance, combatState, cmd, serialize, deserialize,
+  newGame, newSkirmish, step, __mkShip: mkShip, advance, combatState, cmd, serialize, deserialize,
   designStats, maxHull, bodyPos, colonyAt, colonyCap, colonyReq, colonyEff, colonyOutput, habCap, garrison, computeRates,
   fleetSpeed, fleetRanges, fleetStrength, fleetArmed, fleetMass, fleetTroops, isStationFleet, shipSpeed, shipSensor, alive, shipArmed,
   findPath, orderLabel, assess, sideInfo, surveyPower, orderTarget, orderEndSys, detected, enemyFleetsIn, sensorSources, templateComps, canAfford, orbitContested,
